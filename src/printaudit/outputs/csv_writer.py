@@ -135,7 +135,7 @@ class CsvOutput(OutputModule):
         self,
         path: Path,
         headers: Sequence[str],
-        rows: Iterable[Sequence],
+        rows: Iterable[Sequence[object]],
     ) -> None:
         with path.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)

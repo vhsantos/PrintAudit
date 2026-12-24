@@ -4,21 +4,30 @@ from __future__ import annotations
 
 import sys
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TextIO
 
 from ..analysis import AnalysisReport
 from ..config import Config
 
 
-@dataclass
+@dataclass(init=False)
 class OutputContext:
     config: Config
-    attachments: list[str] = field(default_factory=list)
-    stdout: object | None = None
+    attachments: list[str]
+    stdout: TextIO
 
-    def __post_init__(self) -> None:
-        if self.stdout is None:
-            self.stdout = sys.stdout
+    def __init__(
+        self,
+        config: Config,
+        attachments: list[str] | None = None,
+        stdout: TextIO | None = None,
+    ) -> None:
+        self.config = config
+        self.attachments = [] if attachments is None else attachments
+        # None keeps meaning "the current sys.stdout"
+        self.stdout = sys.stdout if stdout is None else stdout
 
 
 class OutputModule(ABC):
@@ -35,7 +44,9 @@ class OutputModule(ABC):
 REGISTRY: dict[str, type[OutputModule]] = {}
 
 
-def register_output(name: str):
+def register_output(
+    name: str,
+) -> Callable[[type[OutputModule]], type[OutputModule]]:
     def decorator(cls: type[OutputModule]) -> type[OutputModule]:
         REGISTRY[name] = cls
         cls.name = name

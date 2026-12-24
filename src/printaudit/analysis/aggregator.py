@@ -6,7 +6,6 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import DefaultDict
 
 from .. import parser
 
@@ -58,11 +57,8 @@ class JobBucket:
     request_count: int
 
 
-@dataclass
-class CopyBucket:
-    label: str
-    pct_requests: float
-    request_count: int
+# Copy buckets have the same shape as job buckets
+CopyBucket = JobBucket
 
 
 @dataclass
@@ -148,10 +144,10 @@ class UsageAggregator:
         self.job_histogram: Counter[str] = Counter()
         self.copy_histogram: Counter[str] = Counter()
         self.cost_pages: Counter[str] = Counter()
-        self.cost_user_pages: DefaultDict[str, Counter[str]] = defaultdict(
+        self.cost_user_pages: defaultdict[str, Counter[str]] = defaultdict(
             Counter
         )
-        self.cost_queue_pages: DefaultDict[str, Counter[str]] = defaultdict(
+        self.cost_queue_pages: defaultdict[str, Counter[str]] = defaultdict(
             Counter
         )
         self.client_pages: Counter[str] = Counter()

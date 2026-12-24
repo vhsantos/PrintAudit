@@ -30,8 +30,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "-o",
         "--outputs",
         help=(
-            "Comma-separated override for output modules "
-            "(e.g., cli,csv,html)."
+            "Comma-separated override for output modules (e.g., cli,csv,html)."
         ),
     )
     parser.add_argument(
@@ -74,7 +73,6 @@ def main(argv: Iterable[str] | None = None) -> int:
         loaded = config.parse_config(args.config)
     except config.ConfigError as exc:
         parser.error(str(exc))
-        return 2
 
     if args.outputs:
         loaded.outputs = [
@@ -87,8 +85,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         print("PrintAudit configuration:")
         print(f"  page_log_path: {loaded.page_log_path}")
         print(
-            f"  work hours   : "
-            f"{loaded.work_start:02d}-{loaded.work_end:02d}"
+            f"  work hours   : {loaded.work_start:02d}-{loaded.work_end:02d}"
         )
         print(f"  outputs      : {', '.join(loaded.outputs)}")
         print(f"  cli_mode     : {loaded.cli_mode}")

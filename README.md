@@ -23,7 +23,7 @@ pip install printaudit
 
 ```bash
 git clone https://github.com/vhsantos/PrintAudit.git
-cd printaudit
+cd PrintAudit
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
@@ -243,8 +243,7 @@ See example reports to understand the output format:
 
 ## Dependencies
 
-- `rich>=13.0.0` - Enhanced terminal output
-- `click>=8.0.0` - Command-line interface
+None at runtime, only the Python standard library.
 
 ## License
 
@@ -256,6 +255,20 @@ Contributions are welcome! Please see the documentation for:
 
 - [Creating Output Modules](docs/creating_output_modules.md)
 - [Analysis Modules Reference](docs/analysis_modules.md)
+
+### Development Setup
+
+```bash
+pip install -e ".[dev]"
+pre-commit install
+
+ruff check src tests          # lint
+ruff format src tests         # format
+mypy src                      # type check
+pytest                        # tests + coverage
+```
+
+CI runs the same checks on every pull request (Python 3.10–3.14).
 
 ## Automation
 

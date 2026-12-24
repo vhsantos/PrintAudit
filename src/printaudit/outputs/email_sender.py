@@ -22,8 +22,9 @@ class EmailOutput(OutputModule):
         attachments = self._select_attachments()
         subject = settings.subject or "PrintAudit Report"
         totals = report.totals
-        start_date = totals.first_event.date()
-        end_date = totals.last_event.date()
+        # No matching entries leaves the window empty
+        start_date = totals.first_event.date() if totals.first_event else "-"
+        end_date = totals.last_event.date() if totals.last_event else "-"
         body = (
             "PrintAudit summary\n"
             f"Requests: {totals.requests}\n"

@@ -215,12 +215,12 @@ class HtmlOutput(OutputModule):
     <div class="chart-container">
       <canvas id="queueChart"></canvas>
     </div>
-    {self._table_html(["Queue", "%Req", "%Pages", "Req", "Pages"], data["queue"][:10], ["queue","requests_pct","pages_pct","requests","pages"])}
+    {self._table_html(["Queue", "%Req", "%Pages", "Req", "Pages"], data["queue"][:10], ["queue", "requests_pct", "pages_pct", "requests", "pages"])}
   </section>
 
   <section>
     <h2>User Analysis</h2>
-    {self._table_html(["User","Requests","Pages","Pages/Request"], data["users"][:row_limit], ["user","requests","pages","pages_per_request"])}
+    {self._table_html(["User", "Requests", "Pages", "Pages/Request"], data["users"][:row_limit], ["user", "requests", "pages", "pages_per_request"])}
   </section>
 
   <section>
@@ -232,25 +232,25 @@ class HtmlOutput(OutputModule):
 
   <section>
     <h2>Job & Copy Distribution</h2>
-    {self._table_html(["Bucket","% Requests","Requests"], data["job_buckets"], ["label","pct_requests","request_count"])}
+    {self._table_html(["Bucket", "% Requests", "Requests"], data["job_buckets"], ["label", "pct_requests", "request_count"])}
     <h3>Copies</h3>
-    {self._table_html(["Bucket","% Requests","Requests"], data["copy_buckets"], ["label","pct_requests","request_count"])}
+    {self._table_html(["Bucket", "% Requests", "Requests"], data["copy_buckets"], ["label", "pct_requests", "request_count"])}
   </section>
 
   <section>
     <h2>Cost Analysis</h2>
-    {self._table_html(["Label","Pages","Amount","Top Users","Top Queues"], data["cost"], ["label","pages","amount","per_user","per_queue"])}
+    {self._table_html(["Label", "Pages", "Amount", "Top Users", "Top Queues"], data["cost"], ["label", "pages", "amount", "per_user", "per_queue"])}
   </section>
 
   <section>
     <h2>Media & Clients</h2>
-    {self._table_html(["Media","Pages"], data["media"], ["label","pages"])}
+    {self._table_html(["Media", "Pages"], data["media"], ["label", "pages"])}
     <h3>Clients</h3>
-    {self._table_html(["Client","Pages"], data["clients"][:row_limit], ["label","pages"])}
+    {self._table_html(["Client", "Pages"], data["clients"][:row_limit], ["label", "pages"])}
     <h3>Document Types</h3>
-    {self._table_html(["Extension","Pages"], data["document_types"], ["label","pages"])}
+    {self._table_html(["Extension", "Pages"], data["document_types"], ["label", "pages"])}
     <h3>Duplex</h3>
-    {self._table_html(["Mode","Pages"], data["duplex"], ["label","pages"])}
+    {self._table_html(["Mode", "Pages"], data["duplex"], ["label", "pages"])}
   </section>
 
 {charts_block}
