@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import stat
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+LOGGER = logging.getLogger(__name__)
 
 
 class ConfigError(RuntimeError):
@@ -20,8 +24,23 @@ DEFAULT_CONF_PATHS: list[Path] = [
 ]
 
 
+SECTIONS = ("queue", "queue_user", "user", "temporal", "job", "cost", "media")
+CLI_MODES = ("plain", "rich")
+SMTP_PASSWORD_ENV = "PRINTAUDIT_SMTP_PASSWORD"  # noqa: S105 - env var name
+
+
+TRUE_VALUES = {"1", "true", "yes", "on"}
+FALSE_VALUES = {"", "0", "false", "no", "off"}
+
+
 def _bool(value: str) -> bool:
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    normalized = value.strip().lower()
+    if normalized in TRUE_VALUES:
+        return True
+    if normalized in FALSE_VALUES:
+        return False
+    # _cast turns this into a ConfigError naming the key
+    raise ValueError(value)
 
 
 def _split_csv(raw: str) -> list[str]:
@@ -36,6 +55,7 @@ class EmailSettings:
     smtp_user: str = ""
     smtp_password: str = ""
     use_tls: bool = False
+    use_ssl: bool = False
     recipients: list[str] = field(default_factory=list)
     attach_csv: bool = False
     attach_html: bool = False
@@ -49,16 +69,7 @@ class Config:
     page_log_path: Path = Path("/var/log/cups/page_log")
     work_start: int = 7
     work_end: int = 22
-    enabled_sections: list[str] = field(
-        default_factory=lambda: [
-            "queue",
-            "queue_user",
-            "user",
-            "temporal",
-            "job",
-            "cost",
-        ]
-    )
+    enabled_sections: list[str] = field(default_factory=lambda: [*SECTIONS])
     outputs: list[str] = field(default_factory=lambda: ["cli"])
     cli_mode: str = "rich"  # plain|rich
     cli_max_rows: int = 15
@@ -124,13 +135,89 @@ def parse_config(path: Path | None = None) -> Config:
 
     for key, attr, caster in mappings:
         if key in raw:
-            setattr(config, attr, caster(raw[key]))
+            setattr(config, attr, _cast(key, raw[key], caster))
 
     _parse_cost_rates(config, raw)
     _parse_cost_rules(config, raw)
     _load_email_settings(config.email, raw)
+    _resolve_smtp_password(config.email, raw, conf_path)
+    _validate(config)
 
     return config
+
+
+def _cast(key: str, value: str, caster: Callable[[str], Any]) -> Any:
+    try:
+        return caster(value)
+    except ValueError:
+        raise ConfigError(f"Invalid value for {key}: {value!r}") from None
+
+
+def _validate(config: Config) -> None:
+    if not (0 <= config.work_start < config.work_end <= 24):
+        raise ConfigError(
+            "work_start/work_end must satisfy 0 <= start < end <= 24, "
+            f"got {config.work_start}-{config.work_end}"
+        )
+    config.cli_mode = config.cli_mode.lower()
+    if config.cli_mode not in CLI_MODES:
+        raise ConfigError(
+            f"Invalid cli_mode {config.cli_mode!r}; "
+            f"use one of: {', '.join(CLI_MODES)}"
+        )
+    config.enabled_sections = [s.lower() for s in config.enabled_sections]
+    unknown = set(config.enabled_sections) - set(SECTIONS)
+    if unknown:
+        raise ConfigError(
+            f"Unknown enabled_sections: {', '.join(sorted(unknown))}; "
+            f"available: {', '.join(SECTIONS)}"
+        )
+    if not 1 <= config.email.smtp_port <= 65535:
+        raise ConfigError(
+            f"Invalid smtp_port {config.email.smtp_port}; use 1-65535"
+        )
+    if config.cli_max_rows < 1:
+        raise ConfigError(
+            f"Invalid cli_max_rows {config.cli_max_rows}; use 1 or more"
+        )
+
+
+def _resolve_smtp_password(
+    email: EmailSettings, raw: dict[str, str], conf_path: Path
+) -> None:
+    """Prefer the env var or a password file over a plain-text value."""
+
+    # The inline secret sits in the file even when something overrides it
+    if raw.get("email.smtp_password"):
+        _warn_if_world_readable(conf_path, "smtp_password")
+
+    env_password = os.getenv(SMTP_PASSWORD_ENV)
+    password_file = raw.get("email.smtp_password_file")
+    if env_password:
+        email.smtp_password = env_password
+    elif password_file:
+        secret_path = Path(password_file)
+        try:
+            _warn_if_world_readable(secret_path, "the SMTP password")
+            # Only drop the line ending; spaces can be part of the password
+            text = secret_path.read_text(encoding="utf-8")
+            email.smtp_password = text.rstrip("\r\n")
+        except OSError as exc:
+            raise ConfigError(
+                f"Cannot read smtp_password_file {password_file}: {exc}"
+            ) from exc
+
+
+def _warn_if_world_readable(path: Path, what: str) -> None:
+    # Group read is allowed so a service group (e.g. 0640) can read it
+    if path.stat().st_mode & stat.S_IROTH:
+        LOGGER.warning(
+            "%s holds %s and is readable by every user; run chmod o-r on it "
+            "or use smtp_password_file / %s",
+            path,
+            what,
+            SMTP_PASSWORD_ENV,
+        )
 
 
 def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
@@ -141,6 +228,7 @@ def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
         "email.smtp_user": ("smtp_user", str),
         "email.smtp_password": ("smtp_password", str),
         "email.use_tls": ("use_tls", _bool),
+        "email.use_ssl": ("use_ssl", _bool),
         "email.recipients": ("recipients", _split_csv),
         "email.attach_csv": ("attach_csv", _bool),
         "email.attach_html": ("attach_html", _bool),
@@ -151,7 +239,7 @@ def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
 
     for key, (attr, caster) in mapping.items():
         if key in raw:
-            setattr(email, attr, caster(raw[key]))
+            setattr(email, attr, _cast(key, raw[key], caster))
 
 
 def _read_config_file(conf_path: Path) -> dict[str, str]:
@@ -204,11 +292,11 @@ def _parse_cost_rates(config: Config, raw: dict[str, str]) -> None:
         if key.startswith("costs.printer."):
             printer = key.replace("costs.printer.", "").lower()
             if printer:
-                config.cost_printer_rates[printer] = float(value)
+                config.cost_printer_rates[printer] = _cast(key, value, float)
         elif key.startswith("costs.label."):
             label = key.replace("costs.label.", "").lower()
             if label:
-                config.cost_label_rates[label] = float(value)
+                config.cost_label_rates[label] = _cast(key, value, float)
 
 
 def _parse_cost_rules(config: Config, raw: dict[str, str]) -> None:

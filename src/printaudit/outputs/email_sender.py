@@ -6,7 +6,8 @@ from io import StringIO
 from pathlib import Path
 
 from ..analysis import AnalysisReport
-from ..emailer import EmailClient, EmailDeliveryError
+from ..emailer import EmailClient
+from ..formatting import format_date
 from .base import OutputContext, OutputModule, register_output
 from .cli import CliOutput
 
@@ -22,9 +23,8 @@ class EmailOutput(OutputModule):
         attachments = self._select_attachments()
         subject = settings.subject or "PrintAudit Report"
         totals = report.totals
-        # No matching entries leaves the window empty
-        start_date = totals.first_event.date() if totals.first_event else "-"
-        end_date = totals.last_event.date() if totals.last_event else "-"
+        start_date = format_date(totals.first_event)
+        end_date = format_date(totals.last_event)
         body = (
             "PrintAudit summary\n"
             f"Requests: {totals.requests}\n"
@@ -35,10 +35,8 @@ class EmailOutput(OutputModule):
             cli_output = self._render_cli_output(report).strip()
             if cli_output:
                 body = f"{body}\n{cli_output}\n"
-        try:
-            client.send_report(subject, body, attachments)
-        except EmailDeliveryError as exc:  # pragma: no cover - network heavy
-            print(f"[printaudit] email delivery failed: {exc}")
+        # Failures propagate so the CLI can exit non-zero
+        client.send_report(subject, body, attachments)
 
     def _select_attachments(self) -> list[Path]:
         paths = [Path(p) for p in self.context.attachments]

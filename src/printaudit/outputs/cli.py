@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from textwrap import indent
 from typing import TextIO
 
 from ..analysis import AnalysisReport
 from ..analysis.aggregator import TemporalPoint
+from ..formatting import format_currency, format_date
 from .base import OutputModule, register_output
 
 
@@ -16,50 +17,55 @@ class CliOutput(OutputModule):
     """Plain or rich CLI report."""
 
     def render(self, report: AnalysisReport) -> None:
-        mode = (self.context.config.cli_mode or "plain").lower()
-        if mode == "rich":
-            self._render_rich(report)
+        rich = (self.context.config.cli_mode or "plain").lower() == "rich"
+        if rich:
+            self._print_rich_header(report)
         else:
-            self._render_plain(report)
+            self._print_plain_header(report)
+        for section in self._enabled_sections():
+            section(report, self.context.stdout, rich)
 
-    def _render_plain(self, report: AnalysisReport) -> None:
+    def _enabled_sections(
+        self,
+    ) -> list[Callable[[AnalysisReport, TextIO, bool], None]]:
+        sections = {
+            "queue": self._print_queue_section,
+            "queue_user": self._print_queue_user_section,
+            "user": self._print_user_section,
+            "temporal": self._print_temporal_section,
+            "job": self._print_job_section,
+            "cost": self._print_cost_section,
+            "media": self._print_media_section,
+        }
+        enabled = set(self.context.config.enabled_sections)
+        return [fn for name, fn in sections.items() if name in enabled]
+
+    def _print_plain_header(self, report: AnalysisReport) -> None:
         out = self.context.stdout
         totals = report.totals
+        start = format_date(totals.first_event)
+        end = format_date(totals.last_event)
         print("EXECUTIVE SUMMARY", file=out)
         print(
             f"Requests: {totals.requests} | Pages: {totals.pages} | "
-            f"Window: {totals.first_event} -> {totals.last_event}",
+            f"Window: {start} -> {end}",
             file=out,
         )
         print("", file=out)
-        self._print_queue_section(report, out, rich=False)
-        self._print_user_section(report, out, rich=False)
-        self._print_temporal_section(report, out, rich=False)
-        self._print_job_section(report, out, rich=False)
-        self._print_cost_section(report, out, rich=False)
-        self._print_media_section(report, out, rich=False)
 
-    def _render_rich(self, report: AnalysisReport) -> None:
+    def _print_rich_header(self, report: AnalysisReport) -> None:
         out = self.context.stdout
         totals = report.totals
+        start = format_date(totals.first_event)
+        end = format_date(totals.last_event)
         print("=" * 72, file=out)
-        summary = (
-            f"PrintAudit Summary ({totals.first_event} -> {totals.last_event})"
-        )
-        print(summary, file=out)
-        requests = totals.requests
-        pages = totals.pages
+        print(f"PrintAudit Summary ({start} -> {end})", file=out)
         totals_line = (
-            f"Total Requests: {requests:>6} | Total Pages: {pages:>6}"
+            f"Total Requests: {totals.requests:>6} | "
+            f"Total Pages: {totals.pages:>6}"
         )
         print(totals_line, file=out)
         print("=" * 72, file=out)
-        self._print_queue_section(report, out, rich=True)
-        self._print_user_section(report, out, rich=True)
-        self._print_temporal_section(report, out, rich=True)
-        self._print_job_section(report, out, rich=True)
-        self._print_cost_section(report, out, rich=True)
-        self._print_media_section(report, out, rich=True)
 
     def _print_queue_section(
         self, report: AnalysisReport, out: TextIO, rich: bool
@@ -81,13 +87,17 @@ class CliOutput(OutputModule):
             rows,
             rich,
         )
-        if report.queue_user_stats:
-            print("Queue-User breakdown:", file=out)
-            for item in report.queue_user_stats[:10]:
-                line = (
-                    f"{item.queue:<20} {item.user:<20} {item.pages:>6} pages"
-                )
-                print(indent(line, "  "), file=out)
+        print("", file=out)
+
+    def _print_queue_user_section(
+        self, report: AnalysisReport, out: TextIO, rich: bool
+    ) -> None:
+        if not report.queue_user_stats:
+            return
+        print("Queue-User breakdown:", file=out)
+        for item in report.queue_user_stats[:10]:
+            line = f"{item.queue:<20} {item.user:<20} {item.pages:>6} pages"
+            print(indent(line, "  "), file=out)
         print("", file=out)
 
     def _print_user_section(
@@ -168,13 +178,9 @@ class CliOutput(OutputModule):
 
     def _format_currency(self, amount: float) -> str:
         config = self.context.config
-        symbol = getattr(config, "currency_symbol", "")
-        code = getattr(config, "currency_code", "")
-        if symbol:
-            return f"{symbol}{amount:,.0f}"
-        if code:
-            return f"{amount:,.0f} {code}"
-        return f"{amount:,.2f}"
+        return format_currency(
+            amount, config.currency_symbol, config.currency_code
+        )
 
     def _print_media_section(
         self, report: AnalysisReport, out: TextIO, rich: bool

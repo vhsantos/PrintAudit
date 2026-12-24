@@ -1,0 +1,13 @@
+Office_Laser alice 1001 [03/Mar/2025:06:59:59 -0300] total 2 - 10.0.0.11 smbprn.00000001 Budget 2025.xlsx na_letter_8.5x11in one-sided
+Office_Laser alice 1002 [03/Mar/2025:07:00:00 -0300] total 12 acme-001 10.0.0.11 quarterly report.pdf iso_a4_210x297mm two-sided-long-edge
+Office_Laser bob 1003 [03/Mar/2025:09:15:30 -0300] total 25 - ws-bob.example.lan Microsoft Word - Documento1 iso_a4_210x297mm two-sided-short-edge
+Lab_Color carol 1004 [03/Mar/2025:12:30:00 -0300] total 150 sales-42 10.0.0.23 catálogo_primavera.pdf iso_a4_210x297mm one-sided
+Lab_Color dave 1005 [03/Mar/2025:21:59:00 -0300] total 1 - 10.0.0.24 invoice.frx - -
+Lab_Color dave 1006 [03/Mar/2025:22:00:00 -0300] total 3 - 10.0.0.24 late-run.txt - -
+Office_Laser =cmd 1007 [04/Mar/2025:10:00:00 -0300] total 4 - 10.0.0.66 =HYPERLINK("http://x") - -
+Office_Laser mallory 1008 [04/Mar/2025:10:05:00 -0300] total 5 - <img/src=x> <script>alert(1)</script>.pdf - -
+Floor2_Class erin 1009 [04/Mar/2025:15:45:00 -0300] total 250 - 10.0.0.31 thesis final v3.docx iso_a3_297x420mm one-sided
+Office_Laser frank 1010 [05/Mar/2025:23:30:00 -0300] total 0 - 10.0.0.40 empty.pdf - -
+Office_Laser frank 1011 [05/Mar/2025:23:31:00 -0300] 7 3 accounting
+this line is broken and must be skipped
+Lab_Color carol 1012 [05/Mar/2025:08:00:00 -0300] total 60 - 10.0.0.23 poster.png na_letter_8.5x11in one-sided

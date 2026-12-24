@@ -231,7 +231,8 @@ class UsageAggregator:
         hourly = []
         for h in sorted(self.hourly.keys()):
             hour_int = int(h.split(":", 1)[0])
-            within = self.work_start <= hour_int <= self.work_end
+            # work_end is exclusive: 7-22 means 07:00 until 22:00
+            within = self.work_start <= hour_int < self.work_end
             hourly.append(
                 TemporalPoint(
                     key=h,
@@ -249,8 +250,12 @@ class UsageAggregator:
             )
             for d in sorted(self.daily.keys())
         ]
-        job_buckets = self._build_bucket_section(self.job_histogram)
-        copy_buckets = self._build_bucket_section(self.copy_histogram)
+        job_buckets = self._build_bucket_section(
+            self.job_histogram, JOB_BUCKETS
+        )
+        copy_buckets = self._build_bucket_section(
+            self.copy_histogram, COPY_BUCKETS
+        )
         cost_stats = self._build_cost_stats()
         client_stats = self._simple_stats(self.client_pages)
         document_types = self._simple_stats(self.document_pages)
@@ -306,7 +311,9 @@ class UsageAggregator:
         return stats
 
     def _build_bucket_section(
-        self, histogram: Counter[str]
+        self,
+        histogram: Counter[str],
+        buckets: Sequence[tuple[int | None, int | None, str]],
     ) -> list[JobBucket]:
         if not histogram:
             return []
@@ -321,7 +328,9 @@ class UsageAggregator:
                     request_count=count,
                 )
             )
-        return sorted(result, key=lambda b: b.label)
+        # Keep the bucket definition order; anything unexpected goes last
+        order = {label: idx for idx, (_, _, label) in enumerate(buckets)}
+        return sorted(result, key=lambda b: order.get(b.label, len(order)))
 
     def _build_cost_stats(self) -> list[CostStat]:
         stats = []

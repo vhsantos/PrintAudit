@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import smtplib
+import ssl
 from collections.abc import Sequence
 from email.message import EmailMessage
 from pathlib import Path
 
 from .config import EmailSettings
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class EmailDeliveryError(RuntimeError):
@@ -58,19 +61,37 @@ class EmailClient:
         self._send(message)
 
     def _send(self, message: EmailMessage) -> None:
+        settings = self.settings
+        host = settings.smtp_host or "localhost"
+        wants_login = bool(settings.smtp_user or settings.smtp_password)
+        encrypted = settings.use_ssl or settings.use_tls
+        if wants_login and not encrypted and host not in LOCAL_HOSTS:
+            raise EmailDeliveryError(
+                f"Refusing to send SMTP credentials to {host} without "
+                "encryption; set use_tls=true or use_ssl=true."
+            )
+
+        # Verifies the server certificate and hostname
+        context = ssl.create_default_context()
         try:
-            with smtplib.SMTP(
-                self.settings.smtp_host or "localhost",
-                self.settings.smtp_port,
-                timeout=30,
-            ) as server:
-                if self.settings.use_tls:
-                    server.starttls()
-                if self.settings.smtp_user or self.settings.smtp_password:
-                    server.login(
-                        self.settings.smtp_user,
-                        self.settings.smtp_password,
-                    )
-                server.send_message(message)
-        except OSError as exc:  # pragma: no cover - network dependent
+            server: smtplib.SMTP
+            if settings.use_ssl:
+                server = smtplib.SMTP_SSL(
+                    host, settings.smtp_port, timeout=30, context=context
+                )
+            else:
+                server = smtplib.SMTP(host, settings.smtp_port, timeout=30)
+            with server:
+                if settings.use_tls and not settings.use_ssl:
+                    server.starttls(context=context)
+                if wants_login:
+                    server.login(settings.smtp_user, settings.smtp_password)
+                refused = server.send_message(message)
+        except OSError as exc:  # SMTPException and SSLError included
             raise EmailDeliveryError(str(exc)) from exc
+        # Partly refused recipients don't raise, so check explicitly
+        if refused:
+            raise EmailDeliveryError(
+                "Report sent, but these recipients were refused: "
+                + ", ".join(sorted(refused))
+            )
