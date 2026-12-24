@@ -86,6 +86,9 @@ def test_empty_report_renders_dash_window():
         ("[core]\nwork_start=22\nwork_end=7\n", "work_start/work_end"),
         ("[core]\ncli_mode=fancy\n", "cli_mode"),
         ("[core]\nenabled_sections=queue,bogus\n", "bogus"),
+        ("[email]\nenabled=tru\n", "email.enabled"),
+        ("[email]\nsmtp_port=70000\n", "smtp_port"),
+        ("[core]\ncli_max_rows=0\n", "cli_max_rows"),
     ],
 )
 def test_invalid_config_raises_config_error(tmp_path, body, message):
@@ -102,9 +105,10 @@ def test_smtp_password_from_env(tmp_path, monkeypatch):
 def test_smtp_password_from_file(tmp_path, monkeypatch):
     monkeypatch.delenv(config.SMTP_PASSWORD_ENV, raising=False)
     secret = tmp_path / "smtp.secret"
-    secret.write_text("from-file\n")
+    secret.write_text(" from file \n")
+    secret.chmod(0o640)
     conf = _write_conf(tmp_path, f"[email]\nsmtp_password_file={secret}\n")
-    assert parse_config(conf).email.smtp_password == "from-file"
+    assert parse_config(conf).email.smtp_password == " from file "
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
@@ -113,7 +117,32 @@ def test_warns_when_password_config_is_readable(tmp_path, monkeypatch, caplog):
     conf = _write_conf(tmp_path, "[email]\nsmtp_password=secret\n")
     conf.chmod(0o644)
     parse_config(conf)
-    assert "readable by other users" in caplog.text
+    assert "readable by every user" in caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_warns_on_inline_password_even_when_overridden(
+    tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setenv(config.SMTP_PASSWORD_ENV, "from-env")
+    conf = _write_conf(tmp_path, "[email]\nsmtp_password=secret\n")
+    conf.chmod(0o644)
+    parse_config(conf)
+    assert "smtp_password and is readable" in caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_warns_when_password_file_is_world_readable(
+    tmp_path, monkeypatch, caplog
+):
+    monkeypatch.delenv(config.SMTP_PASSWORD_ENV, raising=False)
+    secret = tmp_path / "smtp.secret"
+    secret.write_text("pw\n")
+    secret.chmod(0o644)
+    parse_config(
+        _write_conf(tmp_path, f"[email]\nsmtp_password_file={secret}\n")
+    )
+    assert "the SMTP password and is readable" in caplog.text
 
 
 # --- outputs ---
@@ -174,6 +203,7 @@ def test_csv_neutralizes_formulas_and_rounds_amounts(tmp_path):
 
 class FakeSMTP:
     instances: list["FakeSMTP"] = []
+    refused: dict[str, tuple[int, bytes]] = {}
 
     def __init__(self, host, port, timeout=None, context=None):
         self.host, self.port, self.context = host, port, context
@@ -194,12 +224,13 @@ class FakeSMTP:
         self.logged_in = True
 
     def send_message(self, message):
-        pass
+        return FakeSMTP.refused
 
 
 @pytest.fixture
 def fake_smtp(monkeypatch):
     FakeSMTP.instances = []
+    FakeSMTP.refused = {}
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
     monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTP)
     return FakeSMTP
@@ -247,6 +278,13 @@ def test_allows_plaintext_login_to_localhost(fake_smtp):
     )
     client.send_report("s", "b")
     assert fake_smtp.instances[0].logged_in
+
+
+def test_partly_refused_recipients_raise(fake_smtp):
+    fake_smtp.refused = {"bad@example.org": (550, b"no such user")}
+    client = EmailClient(_email(smtp_host="localhost"))
+    with pytest.raises(EmailDeliveryError, match="bad@example.org"):
+        client.send_report("s", "b")
 
 
 # --- command line ---

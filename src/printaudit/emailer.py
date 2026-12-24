@@ -86,6 +86,12 @@ class EmailClient:
                     server.starttls(context=context)
                 if wants_login:
                     server.login(settings.smtp_user, settings.smtp_password)
-                server.send_message(message)
+                refused = server.send_message(message)
         except OSError as exc:  # SMTPException and SSLError included
             raise EmailDeliveryError(str(exc)) from exc
+        # Partly refused recipients don't raise, so check explicitly
+        if refused:
+            raise EmailDeliveryError(
+                "Report sent, but these recipients were refused: "
+                + ", ".join(sorted(refused))
+            )

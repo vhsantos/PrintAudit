@@ -29,8 +29,18 @@ CLI_MODES = ("plain", "rich")
 SMTP_PASSWORD_ENV = "PRINTAUDIT_SMTP_PASSWORD"  # noqa: S105 - env var name
 
 
+TRUE_VALUES = {"1", "true", "yes", "on"}
+FALSE_VALUES = {"", "0", "false", "no", "off"}
+
+
 def _bool(value: str) -> bool:
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    normalized = value.strip().lower()
+    if normalized in TRUE_VALUES:
+        return True
+    if normalized in FALSE_VALUES:
+        return False
+    # _cast turns this into a ConfigError naming the key
+    raise ValueError(value)
 
 
 def _split_csv(raw: str) -> list[str]:
@@ -162,6 +172,14 @@ def _validate(config: Config) -> None:
             f"Unknown enabled_sections: {', '.join(sorted(unknown))}; "
             f"available: {', '.join(SECTIONS)}"
         )
+    if not 1 <= config.email.smtp_port <= 65535:
+        raise ConfigError(
+            f"Invalid smtp_port {config.email.smtp_port}; use 1-65535"
+        )
+    if config.cli_max_rows < 1:
+        raise ConfigError(
+            f"Invalid cli_max_rows {config.cli_max_rows}; use 1 or more"
+        )
 
 
 def _resolve_smtp_password(
@@ -169,26 +187,37 @@ def _resolve_smtp_password(
 ) -> None:
     """Prefer the env var or a password file over a plain-text value."""
 
+    # The inline secret sits in the file even when something overrides it
+    if raw.get("email.smtp_password"):
+        _warn_if_world_readable(conf_path, "smtp_password")
+
     env_password = os.getenv(SMTP_PASSWORD_ENV)
     password_file = raw.get("email.smtp_password_file")
     if env_password:
         email.smtp_password = env_password
     elif password_file:
+        secret_path = Path(password_file)
         try:
-            email.smtp_password = Path(password_file).read_text().strip()
+            _warn_if_world_readable(secret_path, "the SMTP password")
+            # Only drop the line ending; spaces can be part of the password
+            text = secret_path.read_text(encoding="utf-8")
+            email.smtp_password = text.rstrip("\r\n")
         except OSError as exc:
             raise ConfigError(
                 f"Cannot read smtp_password_file {password_file}: {exc}"
             ) from exc
-    elif raw.get("email.smtp_password"):
-        mode = conf_path.stat().st_mode
-        if mode & (stat.S_IRGRP | stat.S_IROTH):
-            LOGGER.warning(
-                "%s holds smtp_password and is readable by other users; "
-                "run chmod 600 or use smtp_password_file / %s",
-                conf_path,
-                SMTP_PASSWORD_ENV,
-            )
+
+
+def _warn_if_world_readable(path: Path, what: str) -> None:
+    # Group read is allowed so a service group (e.g. 0640) can read it
+    if path.stat().st_mode & stat.S_IROTH:
+        LOGGER.warning(
+            "%s holds %s and is readable by every user; run chmod o-r on it "
+            "or use smtp_password_file / %s",
+            path,
+            what,
+            SMTP_PASSWORD_ENV,
+        )
 
 
 def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
