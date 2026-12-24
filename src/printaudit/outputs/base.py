@@ -5,18 +5,29 @@ from __future__ import annotations
 import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TextIO
 
 from ..analysis import AnalysisReport
 from ..config import Config
 
 
-@dataclass
+@dataclass(init=False)
 class OutputContext:
     config: Config
-    attachments: list[str] = field(default_factory=list)
-    stdout: TextIO = field(default_factory=lambda: sys.stdout)
+    attachments: list[str]
+    stdout: TextIO
+
+    def __init__(
+        self,
+        config: Config,
+        attachments: list[str] | None = None,
+        stdout: TextIO | None = None,
+    ) -> None:
+        self.config = config
+        self.attachments = [] if attachments is None else attachments
+        # None keeps meaning "the current sys.stdout"
+        self.stdout = sys.stdout if stdout is None else stdout
 
 
 class OutputModule(ABC):
