@@ -4,7 +4,7 @@
 page_log_path=/var/log/cups/page_log
 work_start=7
 work_end=22
-enabled_sections=queue,queue_user,user,temporal,job,cost
+enabled_sections=queue,queue_user,user,temporal,job,cost,media
 outputs=cli,csv,html,email
 cli_mode=rich
 cli_max_rows=15
@@ -18,7 +18,11 @@ smtp_host=localhost
 smtp_port=25
 smtp_user=
 smtp_password=
+# Safer than smtp_password (or set PRINTAUDIT_SMTP_PASSWORD)
+# smtp_password_file=/etc/printaudit/smtp.secret
+# STARTTLS (port 587) or implicit TLS (use_ssl, port 465)
 use_tls=false
+use_ssl=false
 recipients=
 subject=PrintAudit Report
 from=

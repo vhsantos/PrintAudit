@@ -492,7 +492,7 @@ Control which analysis sections are generated via `enabled_sections`:
 
 ```ini
 [core]
-enabled_sections=queue,queue_user,user,temporal,job,cost
+enabled_sections=queue,queue_user,user,temporal,job,cost,media
 ```
 
 Available sections:
@@ -503,8 +503,9 @@ Available sections:
 - `temporal` - Hourly/daily analysis
 - `job` - Job size and copy distribution
 - `cost` - Cost analysis (requires `[costs]` config)
+- `media` - Media, client, document type and duplex breakdown
 
-Sections not listed are still computed but may not appear in CLI output (CSV/HTML always include all data).
+Sections not listed are still computed but don't appear in the CLI output or the email body (CSV/HTML always include all data). An unknown section name is a configuration error.
 
 ---
 
@@ -553,7 +554,7 @@ When using `--start-date` and `--end-date`, only entries within that range are a
 
 The `work_start` and `work_end` settings (default 7-22) are used to:
 
-- Mark hours in temporal analysis as within/outside work hours
+- Mark hours in temporal analysis as within/outside work hours (`work_end` is exclusive: 7-22 means 07:00 until 22:00)
 - Help identify after-hours printing patterns
 
 ### Cost Calculation

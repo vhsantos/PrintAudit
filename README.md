@@ -57,7 +57,7 @@ PrintAudit searches for configuration files in this order:
 
 2. Edit `/etc/printaudit.conf` and adjust:
    - `page_log_path`: Path to your CUPS page_log file
-   - `work_start` / `work_end`: Business hours (7-22 = 7 AM to 10 PM)
+   - `work_start` / `work_end`: Business hours, end exclusive (7-22 = 07:00 until 22:00)
    - `outputs`: Comma-separated list of output modules
    - `enabled_sections`: Which analysis sections to include
 
@@ -70,14 +70,18 @@ PrintAudit searches for configuration files in this order:
 page_log_path=/var/log/cups/page_log
 work_start=7
 work_end=22
-enabled_sections=queue,queue_user,user,temporal,job,cost
+enabled_sections=queue,queue_user,user,temporal,job,cost,media
 outputs=cli,csv,html,email
-cli_mode=rich              # or "plain"
+# plain or rich
+cli_mode=rich
 cli_max_rows=15
 csv_dir=/var/spool/printaudit/reports
 html_path=/var/spool/printaudit/reports/printaudit.html
-html_use_chartjs=false     # Use Chart.js for graphs (optional)
+# Load a pinned Chart.js from the CDN for graphs (optional)
+html_use_chartjs=false
 ```
+
+Comments must be on their own line: `key=value  # note` keeps the `# note` as part of the value.
 
 #### `[email]` - Email Delivery
 
@@ -87,15 +91,21 @@ enabled=true
 smtp_host=mail.example.com
 smtp_port=587
 smtp_user=printaudit@example.com
-smtp_password=secret
+# Prefer smtp_password_file or the PRINTAUDIT_SMTP_PASSWORD env var
+smtp_password_file=/etc/printaudit/smtp.secret
+# STARTTLS (usually port 587); use_ssl=true for implicit TLS (port 465)
 use_tls=true
+use_ssl=false
 recipients=ops@example.com,finance@example.com
 subject=PrintAudit Report
 from=printaudit@example.com
 attach_csv=true
 attach_html=true
-report_in_body=true       # Include full report text in email body
+# Include the full report text in the email body
+report_in_body=true
 ```
+
+The password is taken from `PRINTAUDIT_SMTP_PASSWORD`, then `smtp_password_file`, then `smtp_password`. The server certificate is always verified, and credentials are never sent unencrypted except to localhost. If delivery fails, `printaudit` exits with status 1.
 
 #### `[costs]` - Cost Calculation
 

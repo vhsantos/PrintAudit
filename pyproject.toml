@@ -92,7 +92,8 @@ src = ["src", "tests"]
 select = ["E", "W", "F", "I", "UP", "B", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]  # assert is how pytest checks things
+# asserts and dummy passwords are expected in tests
+"tests/*" = ["S101", "S105", "S106"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["printaudit"]

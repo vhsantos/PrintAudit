@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import html
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from ..analysis import AnalysisReport
+from ..formatting import format_currency, format_date
 from .base import OutputModule, register_output
+
+# Pinned so the CDN can't swap the script; bump both together
+CHARTJS_URL = (
+    "https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
+)
+CHARTJS_SRI = (
+    "sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS"
+)
 
 
 @register_output("html")
@@ -26,8 +35,8 @@ class HtmlOutput(OutputModule):
         summary = {
             "requests": totals.requests,
             "pages": totals.pages,
-            "start": _fmt_dt(totals.first_event),
-            "end": _fmt_dt(totals.last_event),
+            "start": format_date(totals.first_event),
+            "end": format_date(totals.last_event),
         }
         data = {
             "queue": [vars(stat) for stat in report.queue_stats],
@@ -40,7 +49,11 @@ class HtmlOutput(OutputModule):
                 {
                     "label": stat.label,
                     "pages": stat.pages,
-                    "amount": stat.amount,
+                    "amount": format_currency(
+                        stat.amount,
+                        self.context.config.currency_symbol,
+                        self.context.config.currency_code,
+                    ),
                     "per_user": stat.per_user,
                     "per_queue": stat.per_queue,
                 }
@@ -51,14 +64,16 @@ class HtmlOutput(OutputModule):
             "media": [vars(stat) for stat in report.media_stats],
             "duplex": [vars(stat) for stat in report.duplex_stats],
         }
-        data_json = json.dumps(data)
+        data_json = _script_safe_json(data)
 
         row_limit = self.context.config.cli_max_rows
 
         # Choose chart implementation: external Chart.js or built-in canvas.
         if getattr(self.context.config, "html_use_chartjs", False):
             charts_block = f"""
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="{CHARTJS_URL}"
+          integrity="{CHARTJS_SRI}"
+          crossorigin="anonymous"></script>
   <script>
     const data = {data_json};
     document.addEventListener('DOMContentLoaded', function() {{
@@ -263,7 +278,7 @@ class HtmlOutput(OutputModule):
     ) -> str:
         if not rows:
             return "<p>(no data)</p>"
-        head = "".join(f"<th>{header}</th>" for header in headers)
+        head = "".join(f"<th>{html.escape(header)}</th>" for header in headers)
         body_rows = []
         for row in rows:
             cells = []
@@ -274,7 +289,7 @@ class HtmlOutput(OutputModule):
                         value = ", ".join(f"{a}:{b}" for a, b in value)
                     else:
                         value = ", ".join(str(item) for item in value)
-                cells.append(f"<td>{value}</td>")
+                cells.append(f"<td>{html.escape(str(value))}</td>")
             body_rows.append("<tr>" + "".join(cells) + "</tr>")
         body = "".join(body_rows)
         return (
@@ -283,7 +298,12 @@ class HtmlOutput(OutputModule):
         )
 
 
-def _fmt_dt(value: datetime | None) -> str:
-    if not value:
-        return "-"
-    return value.date().isoformat()
+def _script_safe_json(data: object) -> str:
+    """JSON that can't close the surrounding <script> tag."""
+
+    return (
+        json.dumps(data)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )

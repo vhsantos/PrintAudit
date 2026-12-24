@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
 
 from . import config
+from .emailer import EmailDeliveryError
 from .outputs import list_outputs
 from .reporting import run_report
 
@@ -81,6 +83,15 @@ def main(argv: Iterable[str] | None = None) -> int:
     if args.cli_mode:
         loaded.cli_mode = args.cli_mode
 
+    unknown = [
+        name for name in loaded.outputs if name.lower() not in list_outputs()
+    ]
+    if unknown:
+        parser.error(
+            f"Unknown output(s): {', '.join(unknown)}. "
+            f"Available: {', '.join(list_outputs())}"
+        )
+
     if args.dry_run:
         print("PrintAudit configuration:")
         print(f"  page_log_path: {loaded.page_log_path}")
@@ -95,6 +106,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             print(
                 "  email        : enabled -> "
                 f"{loaded.email.smtp_host}:{loaded.email.smtp_port} "
+                f"{_tls_label(loaded.email)} "
                 f"recipients={','.join(loaded.email.recipients)}"
             )
         else:
@@ -104,12 +116,27 @@ def main(argv: Iterable[str] | None = None) -> int:
     start_date = _parse_date(args.start_date) if args.start_date else None
     end_date = _parse_date(args.end_date) if args.end_date else None
 
-    attachments = run_report(loaded, start_date=start_date, end_date=end_date)
+    try:
+        attachments = run_report(
+            loaded, start_date=start_date, end_date=end_date
+        )
+    except EmailDeliveryError as exc:
+        print(f"printaudit: email delivery failed: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"printaudit: {exc}", file=sys.stderr)
+        return 1
     if attachments:
         print("Artifacts generated:")
         for path in attachments:
             print(f"  {path}")
     return 0
+
+
+def _tls_label(email: config.EmailSettings) -> str:
+    if email.use_ssl:
+        return "ssl"
+    return "starttls" if email.use_tls else "no-tls"
 
 
 def _parse_date(raw: str) -> date:

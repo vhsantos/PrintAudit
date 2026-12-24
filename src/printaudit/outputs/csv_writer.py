@@ -99,7 +99,7 @@ class CsvOutput(OutputModule):
                     [
                         stat.label,
                         stat.pages,
-                        stat.amount,
+                        round(stat.amount, 2),
                         ";".join(f"{u}:{p}" for u, p in stat.per_user),
                         ";".join(f"{q}:{p}" for q, p in stat.per_queue),
                     ]
@@ -140,5 +140,15 @@ class CsvOutput(OutputModule):
         with path.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
             writer.writerow(headers)
-            writer.writerows(rows)
+            writer.writerows([_safe_cell(c) for c in row] for row in rows)
         self.context.attachments.append(str(path))
+
+
+# Spreadsheets run cells starting with these as formulas
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_cell(value: object) -> object:
+    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+        return "'" + value
+    return value

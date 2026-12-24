@@ -19,6 +19,11 @@ def run_report(
 ) -> list[str]:
     """Run analysis pipeline and return generated artifact paths."""
 
+    # Resolve every module first so a typo fails before anything is written
+    modules = [
+        get_output_module(name) for name in _ordered_outputs(config.outputs)
+    ]
+
     aggregator = UsageAggregator(
         cost_rules=config.cost_inference_rules,
         work_start=config.work_start,
@@ -40,11 +45,8 @@ def run_report(
     report = aggregator.build_report()
     context = OutputContext(config=config)
 
-    outputs = _ordered_outputs(config.outputs)
-    for name in outputs:
-        module_cls = get_output_module(name)
-        module = module_cls(context)
-        module.render(report)
+    for module_cls in modules:
+        module_cls(context).render(report)
 
     return context.attachments
 
