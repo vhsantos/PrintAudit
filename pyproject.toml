@@ -33,34 +33,27 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: System :: Logging",
     "Topic :: Office/Business",
     "Topic :: Utilities",
 ]
 requires-python = ">=3.10"
-dependencies = [
-    "rich>=13.0.0",
-    "click>=8.0.0",
-]
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
     "pre-commit>=3.0.0",
-    "black>=23.0.0",
-    "flake8>=6.0.0",
-    "isort>=5.12.0",
-    "mypy>=1.0.0",
+    "ruff>=0.17.0",
+    "mypy>=2.0.0",
 ]
 test = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-]
-docs = [
-    "mkdocs>=1.5.0",
-    "mkdocs-material>=9.0.0",
 ]
 
 [project.scripts]
@@ -72,12 +65,6 @@ Documentation = "https://github.com/vhsantos/PrintAudit#readme"
 Repository = "https://github.com/vhsantos/PrintAudit"
 "Bug Tracker" = "https://github.com/vhsantos/PrintAudit/issues"
 "Changelog" = "https://github.com/vhsantos/PrintAudit/releases"
-
-[project.entry-points."printaudit.outputs"]
-console = "printaudit.outputs.console:ConsoleOutput"
-html = "printaudit.outputs.html_report:HtmlOutput"
-csv = "printaudit.outputs.csv_writer:CsvWriter"
-json = "printaudit.outputs.json_output:JsonOutput"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -92,56 +79,23 @@ exclude = ["printaudit.tests*"]
 "printaudit" = ["py.typed"]
 
 [tool.setuptools_scm]
-fallback_version = "v0.1.0.dev0"
+fallback_version = "0.1.0.dev0"
 local_scheme = "no-local-version"  # TestPyPI doesn't allow local versions
 
 # Tool configurations
-[tool.black]
+[tool.ruff]
 line-length = 79
-target-version = ["py310", "py311", "py312"]
-include = '\.pyi?$'
-extend-exclude = '''
-/(
-  # directories
-  | \.eggs
-  | \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
-  | build
-  | dist
-  # files
-  | poetry\.lock
-  | pyproject\.toml
-)/
-'''
+target-version = "py310"
+src = ["src", "tests"]
 
-[tool.isort]
-profile = "black"
-line_length = 79
-multi_line_output = 3
-known_first_party = ["printaudit"]
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "S"]
 
-[tool.flake8]
-max-line-length = 79
-extend-ignore = "E203, W503"
-exclude = [
-    ".git",
-    "__pycache__",
-    "build",
-    "dist",
-    "*.egg-info",
-    "*.pyc",
-    ".mypy_cache",
-    ".pytest_cache",
-    ".tox",
-    ".venv",
-]
-per-file-ignores = [
-    "__init__.py:F401",
-    "tests/*:S101",  # allow assert in tests
-]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]  # assert is how pytest checks things
+
+[tool.ruff.lint.isort]
+known-first-party = ["printaudit"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -158,13 +112,6 @@ warn_no_return = true
 warn_unreachable = true
 strict_equality = true
 show_error_codes = true
-
-[[tool.mypy.overrides]]
-module = [
-    "tests.*",
-    "printaudit.tests.*",
-]
-disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 minversion = "7.0"

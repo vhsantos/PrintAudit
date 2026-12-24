@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import sys
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TextIO
 
 from ..analysis import AnalysisReport
 from ..config import Config
@@ -14,11 +16,7 @@ from ..config import Config
 class OutputContext:
     config: Config
     attachments: list[str] = field(default_factory=list)
-    stdout: object | None = None
-
-    def __post_init__(self) -> None:
-        if self.stdout is None:
-            self.stdout = sys.stdout
+    stdout: TextIO = field(default_factory=lambda: sys.stdout)
 
 
 class OutputModule(ABC):
@@ -35,7 +33,9 @@ class OutputModule(ABC):
 REGISTRY: dict[str, type[OutputModule]] = {}
 
 
-def register_output(name: str):
+def register_output(
+    name: str,
+) -> Callable[[type[OutputModule]], type[OutputModule]]:
     def decorator(cls: type[OutputModule]) -> type[OutputModule]:
         REGISTRY[name] = cls
         cls.name = name

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from textwrap import indent
+from typing import TextIO
 
 from ..analysis import AnalysisReport
 from ..analysis.aggregator import TemporalPoint
@@ -42,8 +44,7 @@ class CliOutput(OutputModule):
         totals = report.totals
         print("=" * 72, file=out)
         summary = (
-            f"PrintAudit Summary ({totals.first_event} -> "
-            f"{totals.last_event})"
+            f"PrintAudit Summary ({totals.first_event} -> {totals.last_event})"
         )
         print(summary, file=out)
         requests = totals.requests
@@ -61,7 +62,7 @@ class CliOutput(OutputModule):
         self._print_media_section(report, out, rich=True)
 
     def _print_queue_section(
-        self, report: AnalysisReport, out, rich: bool
+        self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         print("QUEUE ANALYSIS", file=out)
         rows = [
@@ -84,14 +85,13 @@ class CliOutput(OutputModule):
             print("Queue-User breakdown:", file=out)
             for item in report.queue_user_stats[:10]:
                 line = (
-                    f"{item.queue:<20} {item.user:<20} "
-                    f"{item.pages:>6} pages"
+                    f"{item.queue:<20} {item.user:<20} {item.pages:>6} pages"
                 )
                 print(indent(line, "  "), file=out)
         print("", file=out)
 
     def _print_user_section(
-        self, report: AnalysisReport, out, rich: bool
+        self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         max_rows = self.context.config.cli_max_rows
         print("USER ANALYSIS", file=out)
@@ -114,7 +114,7 @@ class CliOutput(OutputModule):
         print("", file=out)
 
     def _print_temporal_section(
-        self, report: AnalysisReport, out, rich: bool
+        self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         print("TEMPORAL ANALYSIS", file=out)
         print("Hour usage:", file=out)
@@ -124,7 +124,7 @@ class CliOutput(OutputModule):
         print("", file=out)
 
     def _print_job_section(
-        self, report: AnalysisReport, out, rich: bool
+        self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         print("JOB ANALYSIS", file=out)
         job_rows = [
@@ -149,7 +149,7 @@ class CliOutput(OutputModule):
         print("", file=out)
 
     def _print_cost_section(
-        self, report: AnalysisReport, out, rich: bool
+        self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         print("COST ANALYSIS", file=out)
         rows = [
@@ -177,7 +177,7 @@ class CliOutput(OutputModule):
         return f"{amount:,.2f}"
 
     def _print_media_section(
-        self, report: AnalysisReport, out, rich: bool
+        self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         print("MEDIA & CLIENT ANALYSIS", file=out)
         media_rows = [[stat.label, stat.pages] for stat in report.media_stats]
@@ -204,7 +204,12 @@ class CliOutput(OutputModule):
         print("", file=out)
 
     def _emit_table(
-        self, out, headers, rows, rich: bool, limit: int | None = None
+        self,
+        out: TextIO,
+        headers: Sequence[str],
+        rows: Sequence[Sequence[object]],
+        rich: bool,
+        limit: int | None = None,
     ) -> None:
         if not rows:
             print("  (no data)", file=out)
@@ -223,7 +228,7 @@ class CliOutput(OutputModule):
             for idx, cell in enumerate(row):
                 widths[idx] = max(widths[idx], len(str(cell)))
 
-        def fmt_row(row):
+        def fmt_row(row: Sequence[object]) -> str:
             return " | ".join(
                 str(cell).ljust(widths[idx]) for idx, cell in enumerate(row)
             )
@@ -237,7 +242,7 @@ class CliOutput(OutputModule):
             print(f"  ... ({len(rows)} rows)", file=out)
 
     def _emit_temporal(
-        self, out, data: list[TemporalPoint], rich: bool
+        self, out: TextIO, data: list[TemporalPoint], rich: bool
     ) -> None:
         if not data:
             print("  (no data)", file=out)

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 class ConfigError(RuntimeError):
@@ -103,7 +104,7 @@ def parse_config(path: Path | None = None) -> Config:
     config = Config()
 
     # Simple key → attribute mappings
-    mappings = [
+    mappings: list[tuple[str, str, Callable[[str], Any]]] = [
         # [core]
         ("core.page_log_path", "page_log_path", Path),
         ("core.work_start", "work_start", int),
@@ -133,7 +134,7 @@ def parse_config(path: Path | None = None) -> Config:
 
 
 def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
-    mapping = {
+    mapping: dict[str, tuple[str, Callable[[str], Any]]] = {
         "email.enabled": ("enabled", _bool),
         "email.smtp_host": ("smtp_host", str),
         "email.smtp_port": ("smtp_port", int),
