@@ -390,3 +390,10 @@ def test_empty_report_email(monkeypatch):
     )
     assert "Requests: 0" in sent["body"]
     assert "Window: - -> -" in sent["body"]
+
+
+def test_direct_client_uses_password_env(fake_smtp, monkeypatch):
+    monkeypatch.setenv(config.SMTP_PASSWORD_ENV, "from-env")
+    client = EmailClient(_email(smtp_user="u", use_tls=True))
+    client.send_report("s", "b")
+    assert client.settings.smtp_password == "from-env"

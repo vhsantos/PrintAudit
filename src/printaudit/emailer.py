@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from email.message import EmailMessage
 from pathlib import Path
 
-from .config import EmailSettings
+from .config import EmailSettings, resolve_smtp_password
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -48,6 +48,8 @@ class EmailClient:
             raise EmailDeliveryError(
                 "Email enabled but no recipients configured."
             )
+        # Also covers callers that skip run_report and its early check
+        resolve_smtp_password(self.settings)
 
         message = EmailMessage()
         message["Subject"] = subject
