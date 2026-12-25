@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 import smtplib
 import ssl
 from collections.abc import Sequence
@@ -11,6 +12,9 @@ from pathlib import Path
 from .config import EmailSettings, resolve_smtp_password
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+# In-memory attachment: (file name, content)
+Attachment = tuple[str, bytes]
 
 
 class EmailDeliveryError(RuntimeError):
@@ -38,8 +42,11 @@ class EmailClient:
         self,
         subject: str,
         body: str,
-        attachments: Sequence[Path] | None = None,
+        attachments: Sequence[Path | Attachment] | None = None,
+        html_body: str | None = None,
     ) -> None:
+        """Send the report; ``html_body`` adds an HTML part to the text."""
+
         if not self.settings.enabled:
             raise EmailDeliveryError(
                 "Email delivery disabled in configuration."
@@ -61,14 +68,19 @@ class EmailClient:
         message["From"] = from_addr
         message["To"] = ", ".join(self.settings.recipients)
         message.set_content(body)
+        if html_body:
+            # Mail clients without HTML support show the text part
+            message.add_alternative(html_body, subtype="html")
 
-        for path in attachments or []:
-            data = path.read_bytes()
+        for item in attachments or []:
+            if isinstance(item, Path):
+                name, data = item.name, item.read_bytes()
+            else:
+                name, data = item
+            mime, _ = mimetypes.guess_type(name)
+            maintype, subtype = (mime or "application/octet-stream").split("/")
             message.add_attachment(
-                data,
-                maintype="application",
-                subtype="octet-stream",
-                filename=path.name,
+                data, maintype=maintype, subtype=subtype, filename=name
             )
 
         self._send(message)

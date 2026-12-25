@@ -7,7 +7,7 @@ from textwrap import indent
 from typing import TextIO
 
 from ..analysis import AnalysisReport
-from ..analysis.aggregator import TemporalPoint
+from ..analysis.aggregator import TemporalPoint, only_unknown
 from ..formatting import format_currency, format_date
 from .base import OutputModule, register_output
 
@@ -22,6 +22,10 @@ class CliOutput(OutputModule):
             self._print_rich_header(report)
         else:
             self._print_plain_header(report)
+        for warning in report.warnings:
+            print(f"Note: {warning}", file=self.context.stdout)
+        if report.warnings:
+            print("", file=self.context.stdout)
         for section in self._enabled_sections():
             section(report, self.context.stdout, rich)
 
@@ -186,27 +190,24 @@ class CliOutput(OutputModule):
         self, report: AnalysisReport, out: TextIO, rich: bool
     ) -> None:
         print("MEDIA & CLIENT ANALYSIS", file=out)
-        media_rows = [[stat.label, stat.pages] for stat in report.media_stats]
-        self._emit_table(out, ["Media", "Pages"], media_rows, rich)
-        client_rows = [
-            [stat.label, stat.pages] for stat in report.client_stats
+        limit = self.context.config.cli_max_rows
+        breakdowns = [
+            ("Media:", "Media", report.media_stats, None),
+            ("Top clients:", "Client", report.client_stats, limit),
+            ("Document types:", "Extension", report.document_types, None),
+            ("Duplex:", "Mode", report.duplex_stats, None),
         ]
-        print("Top clients:", file=out)
-        self._emit_table(
-            out,
-            ["Client", "Pages"],
-            client_rows,
-            rich,
-            limit=self.context.config.cli_max_rows,
-        )
-        doc_rows = [[stat.label, stat.pages] for stat in report.document_types]
-        print("Document types:", file=out)
-        self._emit_table(out, ["Extension", "Pages"], doc_rows, rich)
-        duplex_rows = [
-            [stat.label, stat.pages] for stat in report.duplex_stats
-        ]
-        print("Duplex:", file=out)
-        self._emit_table(out, ["Mode", "Pages"], duplex_rows, rich)
+        shown = False
+        for title, header, stats, rows_limit in breakdowns:
+            # The default CUPS log often has no media or sides at all
+            if only_unknown(stats):
+                continue
+            shown = True
+            print(title, file=out)
+            rows = [[stat.label, stat.pages] for stat in stats]
+            self._emit_table(out, [header, "Pages"], rows, rich, rows_limit)
+        if not shown:
+            print("  (no data)", file=out)
         print("", file=out)
 
     def _emit_table(

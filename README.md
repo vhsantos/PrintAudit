@@ -80,6 +80,7 @@ csv_dir=/var/lib/printaudit/reports
 html_path=/var/lib/printaudit/reports/printaudit.html
 # Load a pinned Chart.js from the CDN for graphs (optional)
 html_use_chartjs=false
+json_path=/var/lib/printaudit/reports/printaudit.json
 ```
 
 Comments must be on their own line: `key=value  # note` keeps the `# note` as part of the value.
@@ -104,6 +105,9 @@ attach_csv=true
 attach_html=true
 # Include the full report text in the email body
 report_in_body=true
+# HTML email with a plain-text fallback; CSVs sent as one zip
+html_body=true
+zip_csv=true
 ```
 
 The password is taken from `PRINTAUDIT_SMTP_PASSWORD`, then `smtp_password_file`, then `smtp_password`. The server certificate is always verified, and credentials are never sent unencrypted except to localhost. If delivery fails, `printaudit` exits with status 1.
@@ -186,7 +190,8 @@ PrintAudit supports multiple output formats:
 
 - **`cli`**: Terminal report with plain or rich formatting
 - **`csv`**: One CSV file per analysis section in `csv_dir`
-- **`html`**: Interactive HTML dashboard with charts
+- **`html`**: HTML dashboard with charts and sortable tables (follows the system light/dark theme)
+- **`json`**: The full report as JSON at `json_path`, for scripts and dashboards
 - **`email`**: SMTP delivery of summary and attachments
 
 See [Creating Output Modules](docs/creating_output_modules.md) for extending with custom formats.
@@ -202,8 +207,10 @@ PrintAudit provides comprehensive analysis across multiple dimensions:
 - **Cost Analysis**: Department/label-based cost allocation
 - **Media Analysis**: Paper/media type usage
 - **Client Analysis**: Source hostname tracking
-- **Document Types**: File extension analysis
+- **Document Types**: File extension, or the Office app for titles like "Microsoft Word - Document1"
 - **Duplex Analysis**: Two-sided vs. one-sided printing
+
+Breakdowns with nothing but `unknown` (common for media and duplex in the default CUPS log) are left out, and a note warns when every job logged exactly 1 page (raw queues), since page totals are then job counts.
 
 See [Analysis Modules Documentation](docs/analysis_modules.md) for detailed explanations and expected outputs.
 

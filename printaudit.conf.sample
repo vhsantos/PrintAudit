@@ -12,6 +12,7 @@ cli_max_rows=15
 csv_dir=/var/lib/printaudit/reports
 html_path=/var/lib/printaudit/reports/printaudit.html
 html_use_chartjs=false
+json_path=/var/lib/printaudit/reports/printaudit.json
 
 [email]
 enabled=false
@@ -30,6 +31,9 @@ from=
 attach_csv=true
 attach_html=true
 report_in_body=true
+# HTML email with a plain-text fallback; CSVs sent as one zip
+html_body=true
+zip_csv=true
 
 [costs]
 # Basic cost settings (unitless numbers, interpreted as your local currency)
