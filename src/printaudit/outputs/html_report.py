@@ -58,6 +58,7 @@ class HtmlOutput(OutputModule):
                         self.context.config.currency_symbol,
                         self.context.config.currency_code,
                     ),
+                    "amount_value": stat.amount,
                     "per_user": stat.per_user,
                     "per_queue": stat.per_queue,
                 }
@@ -259,7 +260,8 @@ class HtmlOutput(OutputModule):
     section {{ margin-bottom: 2rem; background:var(--card); padding:1rem 1.5rem; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.1); overflow-x:auto; }}
     table {{ width:100%; border-collapse:collapse; margin-top:1rem; }}
     th, td {{ text-align:left; padding:0.35rem 0.5rem; border-bottom:1px solid var(--muted); }}
-    th {{ cursor:pointer; user-select:none; }}
+    button.sort {{ all:unset; cursor:pointer; font-weight:bold; }}
+    button.sort:focus-visible {{ outline:2px solid var(--bar); }}
     th[aria-sort="ascending"]::after {{ content:" ▲"; }}
     th[aria-sort="descending"]::after {{ content:" ▼"; }}
     h1 {{ margin-bottom:0; }}
@@ -311,7 +313,7 @@ class HtmlOutput(OutputModule):
 
   <section>
     <h2>Cost Analysis</h2>
-    {self.table_html(["Label", "Pages", "Amount", "Top Users", "Top Queues"], data["cost"], ["label", "pages", "amount", "per_user", "per_queue"])}
+    {self.table_html(["Label", "Pages", "Amount", "Top Users", "Top Queues"], data["cost"], ["label", "pages", "amount", "per_user", "per_queue"], {"amount": "amount_value"})}
   </section>
 
   <section>
@@ -327,28 +329,48 @@ class HtmlOutput(OutputModule):
 
     @staticmethod
     def table_html(
-        headers: list[str], rows: list[dict[str, Any]], keys: list[str]
+        headers: list[str],
+        rows: list[dict[str, Any]],
+        keys: list[str],
+        sort_values: dict[str, str] | None = None,
     ) -> str:
         if not rows:
             return "<p>(no data)</p>"
-        head = "".join(f"<th>{html.escape(header)}</th>" for header in headers)
+        # Raw values let formatted cells (e.g. currency) sort as numbers
+        sort_keys = [(sort_values or {}).get(key, key) for key in keys]
+        numeric = [
+            all(_is_number(row.get(sort_key)) for row in rows)
+            for sort_key in sort_keys
+        ]
+        head = "".join(
+            f'<th data-type="{"number" if is_num else "text"}">'
+            f"{html.escape(header)}</th>"
+            for header, is_num in zip(headers, numeric, strict=True)
+        )
         body_rows = []
         for row in rows:
             cells = []
-            for key in keys:
+            for key, sort_key, is_num in zip(
+                keys, sort_keys, numeric, strict=True
+            ):
                 value = row.get(key, "")
                 if isinstance(value, list):
                     if value and isinstance(value[0], (list, tuple)):
                         value = ", ".join(f"{a}:{b}" for a, b in value)
                     else:
                         value = ", ".join(str(item) for item in value)
-                cells.append(f"<td>{html.escape(str(value))}</td>")
+                attr = f' data-value="{row[sort_key]}"' if is_num else ""
+                cells.append(f"<td{attr}>{html.escape(str(value))}</td>")
             body_rows.append("<tr>" + "".join(cells) + "</tr>")
         body = "".join(body_rows)
         return (
             f"<table><thead><tr>{head}</tr></thead>"
             f"<tbody>{body}</tbody></table>"
         )
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _script_safe_json(data: object) -> str:
@@ -362,22 +384,29 @@ def _script_safe_json(data: object) -> str:
     )
 
 
-# Click a header to sort; numbers compare as numbers, text as text
+# Buttons are added here so sorting works from the keyboard too
 SORT_SCRIPT = """  <script>
     document.querySelectorAll('table').forEach(function(table) {
-      table.querySelectorAll('th').forEach(function(th, col) {
-        th.addEventListener('click', function() {
+      const headers = table.querySelectorAll('th');
+      headers.forEach(function(th, col) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sort';
+        button.textContent = th.textContent;
+        th.textContent = '';
+        th.appendChild(button);
+        const numeric = th.dataset.type === 'number';
+        button.addEventListener('click', function() {
           const asc = th.getAttribute('aria-sort') !== 'ascending';
-          table.querySelectorAll('th').forEach(h => h.removeAttribute('aria-sort'));
+          headers.forEach(h => h.removeAttribute('aria-sort'));
           th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
           const body = table.tBodies[0];
           const rows = Array.from(body.rows);
-          const key = r => r.cells[col].textContent.trim();
-          const num = v => parseFloat(v.replace(/[^0-9.-]/g, ''));
+          const cell = r => r.cells[col];
           rows.sort(function(a, b) {
-            const x = key(a), y = key(b);
-            const nx = num(x), ny = num(y);
-            const cmp = !isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y);
+            const cmp = numeric
+              ? parseFloat(cell(a).dataset.value) - parseFloat(cell(b).dataset.value)
+              : cell(a).textContent.trim().localeCompare(cell(b).textContent.trim());
             return asc ? cmp : -cmp;
           });
           rows.forEach(r => body.appendChild(r));

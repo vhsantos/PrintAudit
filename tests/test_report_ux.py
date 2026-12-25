@@ -147,7 +147,7 @@ def _send(tmp_path, monkeypatch, **email):
         **email,
     )
     csv_a = tmp_path / "queue.csv"
-    csv_a.write_text("queue\nP\n")
+    csv_a.write_text("queue\nJosé\n", encoding="utf-8")
     csv_b = tmp_path / "users.csv"
     csv_b.write_text("user\nu\n")
     page = tmp_path / "r.html"
@@ -207,3 +207,44 @@ def test_client_accepts_in_memory_attachments(monkeypatch):
     message = message_from_bytes(CaptureSMTP.sent[0], policy=default)
     (part,) = message.iter_attachments()
     assert part.get_content_type() == "application/json"
+
+
+def test_csv_attachment_keeps_non_ascii(tmp_path, monkeypatch):
+    message = _send(tmp_path, monkeypatch, zip_csv=False)
+    part = next(
+        p
+        for p in message.iter_attachments()
+        if p.get_filename() == "queue.csv"
+    )
+    assert part.get_content_charset() == "utf-8"
+    assert "José" in part.get_content()
+
+
+def test_html_email_includes_every_enabled_section(tmp_path, monkeypatch):
+    html = _send(tmp_path, monkeypatch).get_body(("html",)).get_content()
+    for title in ("Queue / user", "Daily", "Job sizes", "Copies", "Costs"):
+        assert f"<h3>{title}</h3>" in html
+
+
+def test_table_marks_numeric_columns_for_sorting():
+    table = HtmlOutput.table_html(
+        ["Name", "Pages", "Amount"],
+        [
+            {"name": "a2", "pages": 3, "amount": "$1.50", "raw": 1.5},
+            {"name": "b1", "pages": 10, "amount": "$12.00", "raw": 12.0},
+        ],
+        ["name", "pages", "amount"],
+        {"amount": "raw"},
+    )
+    assert '<th data-type="text">Name</th>' in table
+    assert '<th data-type="number">Pages</th>' in table
+    assert '<th data-type="number">Amount</th>' in table
+    assert '<td data-value="12.0">$12.00</td>' in table
+    assert "<td>a2</td>" in table
+
+
+def test_sort_script_uses_keyboard_buttons():
+    from printaudit.outputs.html_report import SORT_SCRIPT
+
+    assert "createElement('button')" in SORT_SCRIPT
+    assert "dataset.type === 'number'" in SORT_SCRIPT

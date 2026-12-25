@@ -79,8 +79,14 @@ class EmailClient:
                 name, data = item
             mime, _ = mimetypes.guess_type(name)
             maintype, subtype = (mime or "application/octet-stream").split("/")
+            # Our text files are UTF-8; without it readers assume ASCII
+            params = {"charset": "utf-8"} if maintype == "text" else {}
             message.add_attachment(
-                data, maintype=maintype, subtype=subtype, filename=name
+                data,
+                maintype=maintype,
+                subtype=subtype,
+                filename=name,
+                params=params,
             )
 
         self._send(message)

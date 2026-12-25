@@ -8,6 +8,7 @@ from io import BytesIO, StringIO
 from pathlib import Path
 
 from ..analysis import AnalysisReport
+from ..analysis.aggregator import only_unknown
 from ..emailer import Attachment, EmailClient
 from ..formatting import format_currency, format_date
 from ..periods import dated_name
@@ -101,6 +102,55 @@ class EmailOutput(OutputModule):
                         ["user", "requests", "pages"],
                     )
                 )
+            if "queue_user" in sections:
+                parts.append("<h3>Queue / user</h3>")
+                parts.append(
+                    table(
+                        ["Queue", "User", "Pages"],
+                        [vars(s) for s in report.queue_user_stats[:10]],
+                        ["queue", "user", "pages"],
+                    )
+                )
+            if "temporal" in sections:
+                parts.append("<h3>Daily</h3>")
+                parts.append(
+                    table(
+                        ["Date", "Requests", "Pages"],
+                        [vars(p) for p in report.daily],
+                        ["key", "requests", "pages"],
+                    )
+                )
+            if "job" in sections:
+                for title, buckets in (
+                    ("Job sizes", report.job_buckets),
+                    ("Copies", report.copy_buckets),
+                ):
+                    parts.append(f"<h3>{title}</h3>")
+                    parts.append(
+                        table(
+                            ["Bucket", "% Requests", "Requests"],
+                            [vars(b) for b in buckets],
+                            ["label", "pct_requests", "request_count"],
+                        )
+                    )
+            if "media" in sections:
+                for title, stats in (
+                    ("Media", report.media_stats),
+                    ("Top clients", report.client_stats),
+                    ("Document types", report.document_types),
+                    ("Duplex", report.duplex_stats),
+                ):
+                    # Same rule as the CLI/HTML: skip all-unknown breakdowns
+                    if only_unknown(stats):
+                        continue
+                    parts.append(f"<h3>{title}</h3>")
+                    parts.append(
+                        table(
+                            ["Label", "Pages"],
+                            [vars(s) for s in stats[: config.cli_max_rows]],
+                            ["label", "pages"],
+                        )
+                    )
             if "cost" in sections:
                 parts.append("<h3>Costs</h3>")
                 parts.append(
