@@ -25,7 +25,7 @@ def test_email_body_includes_report_in_body_when_enabled(monkeypatch):
 
     captured = {}
 
-    def fake_send_report(self, subject, body, attachments):
+    def fake_send_report(self, subject, body, attachments, html_body=None):
         captured["subject"] = subject
         captured["body"] = body
         captured["attachments"] = attachments
@@ -52,7 +52,7 @@ def test_email_body_omits_report_in_body_when_disabled(monkeypatch):
 
     captured = {}
 
-    def fake_send_report(self, subject, body, attachments):
+    def fake_send_report(self, subject, body, attachments, html_body=None):
         captured["body"] = body
 
     monkeypatch.setattr(

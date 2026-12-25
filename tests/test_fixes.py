@@ -380,7 +380,7 @@ def test_plaintext_login_fails_before_writing(tmp_path, capsys, fake_smtp):
 def test_empty_report_email(monkeypatch):
     sent = {}
 
-    def capture(self, subject, body, attachments=None):
+    def capture(self, subject, body, attachments=None, html_body=None):
         sent["body"] = body
 
     monkeypatch.setattr(EmailClient, "send_report", capture)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -91,6 +92,8 @@ class AnalysisReport:
     document_types: list[SimpleStat]
     media_stats: list[SimpleStat]
     duplex_stats: list[SimpleStat]
+    # Notes on data quality, shown at the top of every report
+    warnings: list[str] = field(default_factory=list)
 
 
 JOB_BUCKETS = [
@@ -154,6 +157,8 @@ class UsageAggregator:
         self.document_pages: Counter[str] = Counter()
         self.media_pages: Counter[str] = Counter()
         self.duplex_pages: Counter[str] = Counter()
+        # Raw queues log every job as 1 page, which makes page totals moot
+        self.only_single_pages = True
         self.cost_rules = cost_rules or {}
         # Split once here; ingest() runs for every log line
         self._rule_tokens = [
@@ -176,6 +181,8 @@ class UsageAggregator:
     def ingest(self, entry: parser.LogEntry) -> None:
         self.totals.requests += 1
         self.totals.pages += entry.pages
+        if entry.pages != 1:
+            self.only_single_pages = False
         if (
             not self.totals.first_event
             or entry.timestamp < self.totals.first_event
@@ -288,6 +295,7 @@ class UsageAggregator:
             document_types=document_types,
             media_stats=media_stats,
             duplex_stats=duplex_stats,
+            warnings=self._warnings(),
         )
 
     def _build_queue_stats(self) -> list[QueueStat]:
@@ -379,6 +387,16 @@ class UsageAggregator:
             return self.cost_printer_rates[queue_key]
         return self.cost_default
 
+    def _warnings(self) -> list[str]:
+        warnings = []
+        if self.totals.requests > 1 and self.only_single_pages:
+            warnings.append(
+                "Every job logged exactly 1 page, so this printer probably "
+                "doesn't count pages (e.g. a raw queue): page totals are "
+                "job counts."
+            )
+        return warnings
+
     def _simple_stats(self, counter: Counter[str]) -> list[SimpleStat]:
         return [
             SimpleStat(label=label, pages=pages)
@@ -420,13 +438,25 @@ class UsageAggregator:
 def _document_extension(name: str | None) -> str:
     if not name or name == "unknown":
         return "unknown"
-    lowered = name.lower()
-    if "." not in lowered:
-        return "unknown"
-    ext = lowered.rsplit(".", 1)[-1]
-    if ext not in COMMON_EXTENSIONS:
-        return "unknown"
-    return ext
+    # Samba submits jobs as "smbprn.00001234 <title>"
+    lowered = SAMBA_PREFIX.sub("", name.lower())
+    if "." in lowered:
+        ext = lowered.rsplit(".", 1)[-1]
+        if ext in COMMON_EXTENSIONS:
+            return ext
+    # Windows apps print unsaved files as "Microsoft Word - Document1"
+    for prefix, ext in APP_TITLE_PREFIXES:
+        if lowered.startswith(prefix):
+            return ext
+    return "unknown"
+
+
+SAMBA_PREFIX = re.compile(r"^smbprn\.\d+\s*")
+APP_TITLE_PREFIXES = (
+    ("microsoft word - ", "docx"),
+    ("microsoft excel - ", "xlsx"),
+    ("microsoft powerpoint - ", "pptx"),
+)
 
 
 COMMON_EXTENSIONS = {
@@ -504,3 +534,9 @@ def re_splitter(raw: str) -> list[str]:
             subtoken for token in tokens for subtoken in token.split(delim)
         ]
     return tokens
+
+
+def only_unknown(stats: Sequence[SimpleStat]) -> bool:
+    """True when a breakdown has nothing but "unknown" (e.g. no media)."""
+
+    return all(stat.label == "unknown" for stat in stats)

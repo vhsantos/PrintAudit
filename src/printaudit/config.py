@@ -70,6 +70,8 @@ class EmailSettings:
     attach_csv: bool = False
     attach_html: bool = False
     report_in_body: bool = True
+    html_body: bool = True
+    zip_csv: bool = True
     subject: str = "PrintAudit Report"
     from_address: str = ""
 
@@ -86,6 +88,7 @@ class Config:
     csv_dir: Path = Path("./reports")
     html_path: Path = Path("./reports/printaudit.html")
     html_use_chartjs: bool = False
+    json_path: Path = Path("./reports/printaudit.json")
     cost_inference_rules: dict[str, str] = field(default_factory=dict)
     email: EmailSettings = field(default_factory=EmailSettings)
     # Cost calculation (optional)
@@ -108,6 +111,7 @@ CORE_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "core.csv_dir": ("csv_dir", Path),
     "core.html_path": ("html_path", Path),
     "core.html_use_chartjs": ("html_use_chartjs", _bool),
+    "core.json_path": ("json_path", Path),
     "costs.default": ("cost_default", _rate),
     "costs.currency_symbol": ("currency_symbol", str),
     "costs.currency_code": ("currency_code", str),
@@ -126,6 +130,8 @@ EMAIL_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "email.attach_csv": ("attach_csv", _bool),
     "email.attach_html": ("attach_html", _bool),
     "email.report_in_body": ("report_in_body", _bool),
+    "email.html_body": ("html_body", _bool),
+    "email.zip_csv": ("zip_csv", _bool),
     "email.subject": ("subject", str),
     "email.from": ("from_address", str),
 }
