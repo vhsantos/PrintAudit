@@ -152,8 +152,8 @@ class CsvOutput(OutputModule):
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
-# A ";" or tab import splits a cell, so a formula can start after one too
-INNER_FORMULA = re.compile(r"([,;\t])([=+\-@])")
+# ";" or tab imports split cells, so check after separators and quotes too
+INNER_FORMULA = re.compile(r"([,;\t]['\"]*)([=+\-@])")
 
 
 def _safe_cell(value: object) -> object:

@@ -330,13 +330,13 @@ def test_email_failure_exits_non_zero(tmp_path, capsys, monkeypatch):
 # --- review follow-ups ---
 
 
-def test_csv_semicolon_import_has_no_formula(tmp_path):
+@pytest.mark.parametrize("user", ["safe;=1+1;end", 'safe;"=1+1;end'])
+def test_csv_semicolon_import_has_no_formula(tmp_path, user):
     cfg = Config(csv_dir=tmp_path)
     aggregator = UsageAggregator()
     aggregator.ingest(
         parse_line(
-            "P safe;=1+1;end 1 [03/Mar/2025:10:00:00 -0300] "
-            "total 1 - host a.pdf - -"
+            f"P {user} 1 [03/Mar/2025:10:00:00 -0300] total 1 - host a.pdf - -"
         )
     )
     CsvOutput(OutputContext(config=cfg)).render(aggregator.build_report())
