@@ -7,6 +7,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from ..analysis import AnalysisReport
+from ..periods import dated_name
 from .base import OutputModule, register_output
 
 
@@ -129,7 +130,8 @@ class CsvOutput(OutputModule):
         ]
 
         for name, headers, rows in writers:
-            self._write_csv(target / f"{name}.csv", headers, rows)
+            path = dated_name(target / f"{name}.csv", self.context.label)
+            self._write_csv(path, headers, rows)
 
     def _write_csv(
         self,

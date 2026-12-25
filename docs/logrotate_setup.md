@@ -6,6 +6,8 @@ Configure logrotate to automatically generate PrintAudit reports when CUPS logs 
 
 Reports must be generated in `prerotate` (before rotation), not `postrotate`. Once logs are rotated, `page_log` is replaced with an empty file.
 
+If `page_log_path` is a glob (`page_log*`), also pass `--period last-month` (or `last-week`) so older rotated logs are not counted again. The [systemd timer](../README.md#systemd-timer-recommended) avoids this timing dependency altogether.
+
 ## Weekly Rotation
 
 ```bash

@@ -86,6 +86,44 @@ class Config:
     currency_code: str = ""
 
 
+# Config key -> (attribute, caster)
+CORE_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
+    "core.page_log_path": ("page_log_path", Path),
+    "core.work_start": ("work_start", int),
+    "core.work_end": ("work_end", int),
+    "core.enabled_sections": ("enabled_sections", _split_csv),
+    "core.outputs": ("outputs", _split_csv),
+    "core.cli_mode": ("cli_mode", str),
+    "core.cli_max_rows": ("cli_max_rows", int),
+    "core.csv_dir": ("csv_dir", Path),
+    "core.html_path": ("html_path", Path),
+    "core.html_use_chartjs": ("html_use_chartjs", _bool),
+    "costs.default": ("cost_default", float),
+    "costs.currency_symbol": ("currency_symbol", str),
+    "costs.currency_code": ("currency_code", str),
+}
+
+EMAIL_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
+    "email.enabled": ("enabled", _bool),
+    "email.smtp_host": ("smtp_host", str),
+    "email.smtp_port": ("smtp_port", int),
+    "email.smtp_user": ("smtp_user", str),
+    "email.smtp_password": ("smtp_password", str),
+    "email.use_tls": ("use_tls", _bool),
+    "email.use_ssl": ("use_ssl", _bool),
+    "email.recipients": ("recipients", _split_csv),
+    "email.attach_csv": ("attach_csv", _bool),
+    "email.attach_html": ("attach_html", _bool),
+    "email.report_in_body": ("report_in_body", _bool),
+    "email.subject": ("subject", str),
+    "email.from": ("from_address", str),
+}
+
+# smtp_password_file is read by _resolve_smtp_password, not mapped
+KNOWN_KEYS = {*CORE_KEYS, *EMAIL_KEYS, "email.smtp_password_file"}
+KNOWN_PREFIXES = ("costs.printer.", "costs.label.", "cost_rules.")
+
+
 def discover_config_file(explicit_path: Path | None = None) -> Path:
     """Return the first readable configuration file."""
 
@@ -113,27 +151,9 @@ def parse_config(path: Path | None = None) -> Config:
     raw = _read_config_file(conf_path)
 
     config = Config()
+    _warn_unknown_keys(raw, conf_path)
 
-    # Simple key → attribute mappings
-    mappings: list[tuple[str, str, Callable[[str], Any]]] = [
-        # [core]
-        ("core.page_log_path", "page_log_path", Path),
-        ("core.work_start", "work_start", int),
-        ("core.work_end", "work_end", int),
-        ("core.enabled_sections", "enabled_sections", _split_csv),
-        ("core.outputs", "outputs", _split_csv),
-        ("core.cli_mode", "cli_mode", str),
-        ("core.cli_max_rows", "cli_max_rows", int),
-        ("core.csv_dir", "csv_dir", Path),
-        ("core.html_path", "html_path", Path),
-        ("core.html_use_chartjs", "html_use_chartjs", _bool),
-        # [costs]
-        ("costs.default", "cost_default", float),
-        ("costs.currency_symbol", "currency_symbol", str),
-        ("costs.currency_code", "currency_code", str),
-    ]
-
-    for key, attr, caster in mappings:
+    for key, (attr, caster) in CORE_KEYS.items():
         if key in raw:
             setattr(config, attr, _cast(key, raw[key], caster))
 
@@ -220,24 +240,22 @@ def _warn_if_world_readable(path: Path, what: str) -> None:
         )
 
 
-def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
-    mapping: dict[str, tuple[str, Callable[[str], Any]]] = {
-        "email.enabled": ("enabled", _bool),
-        "email.smtp_host": ("smtp_host", str),
-        "email.smtp_port": ("smtp_port", int),
-        "email.smtp_user": ("smtp_user", str),
-        "email.smtp_password": ("smtp_password", str),
-        "email.use_tls": ("use_tls", _bool),
-        "email.use_ssl": ("use_ssl", _bool),
-        "email.recipients": ("recipients", _split_csv),
-        "email.attach_csv": ("attach_csv", _bool),
-        "email.attach_html": ("attach_html", _bool),
-        "email.report_in_body": ("report_in_body", _bool),
-        "email.subject": ("subject", str),
-        "email.from": ("from_address", str),
-    }
+def _warn_unknown_keys(raw: dict[str, str], conf_path: Path) -> None:
+    # A typo would otherwise fall back to the default without a word
+    for key in raw:
+        if key in KNOWN_KEYS or key.startswith(KNOWN_PREFIXES):
+            continue
+        section, _, name = key.partition(".")
+        LOGGER.warning(
+            "%s: unknown key %r in [%s]; it is ignored",
+            conf_path,
+            name,
+            section,
+        )
 
-    for key, (attr, caster) in mapping.items():
+
+def _load_email_settings(email: EmailSettings, raw: dict[str, str]) -> None:
+    for key, (attr, caster) in EMAIL_KEYS.items():
         if key in raw:
             setattr(email, attr, _cast(key, raw[key], caster))
 

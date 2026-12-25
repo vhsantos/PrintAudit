@@ -4,20 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date
-from pathlib import Path
 
 from .analysis import UsageAggregator
 from .config import Config
 from .outputs import OutputContext, get_output_module
-from .parser import parse_page_log
+from .parser import expand_log_paths, parse_page_logs
 
 
 def run_report(
     config: Config,
     start_date: date | None = None,
     end_date: date | None = None,
+    label: str = "",
 ) -> list[str]:
-    """Run analysis pipeline and return generated artifact paths."""
+    """Run analysis pipeline and return generated artifact paths.
+
+    ``label`` is added to output file names, e.g. ``report-2026-11.html``.
+    """
 
     # Resolve every module first so a typo fails before anything is written
     modules = [
@@ -32,9 +35,9 @@ def run_report(
         cost_printer_rates=config.cost_printer_rates,
         cost_label_rates=config.cost_label_rates,
     )
-    page_log = Path(config.page_log_path)
+    paths = expand_log_paths(config.page_log_path)
 
-    for entry in parse_page_log(page_log):
+    for entry in parse_page_logs(paths):
         entry_date = entry.timestamp.date()
         if start_date and entry_date < start_date:
             continue
@@ -43,7 +46,7 @@ def run_report(
         aggregator.ingest(entry)
 
     report = aggregator.build_report()
-    context = OutputContext(config=config)
+    context = OutputContext(config=config, label=label)
 
     for module_cls in modules:
         module_cls(context).render(report)

@@ -56,7 +56,7 @@ PrintAudit searches for configuration files in this order:
    ```
 
 2. Edit `/etc/printaudit.conf` and adjust:
-   - `page_log_path`: Path to your CUPS page_log file
+   - `page_log_path`: Path to your CUPS page_log file, or a glob such as `page_log*` to include rotated (and `.gz`) logs
    - `work_start` / `work_end`: Business hours, end exclusive (7-22 = 07:00 until 22:00)
    - `outputs`: Comma-separated list of output modules
    - `enabled_sections`: Which analysis sections to include
@@ -67,7 +67,8 @@ PrintAudit searches for configuration files in this order:
 
 ```ini
 [core]
-page_log_path=/var/log/cups/page_log
+# A glob also reads rotated logs (page_log.1, page_log.2.gz, ...)
+page_log_path=/var/log/cups/page_log*
 work_start=7
 work_end=22
 enabled_sections=queue,queue_user,user,temporal,job,cost,media
@@ -75,8 +76,8 @@ outputs=cli,csv,html,email
 # plain or rich
 cli_mode=rich
 cli_max_rows=15
-csv_dir=/var/spool/printaudit/reports
-html_path=/var/spool/printaudit/reports/printaudit.html
+csv_dir=/var/lib/printaudit/reports
+html_path=/var/lib/printaudit/reports/printaudit.html
 # Load a pinned Chart.js from the CDN for graphs (optional)
 html_use_chartjs=false
 ```
@@ -153,6 +154,14 @@ printaudit
 printaudit --start-date 2025-04-01 --end-date 2025-04-30
 ```
 
+### Previous Period
+
+```bash
+printaudit --period last-month   # or yesterday, last-week
+```
+
+Output files are named after what they cover: `printaudit-2026-11.html`, `queue-2026-W51.csv`, `users-2026-12-23.csv`. Without `--period` the run date is used (`printaudit-20261224.html`), so reports no longer overwrite each other.
+
 ### Override Outputs
 
 ```bash
@@ -206,8 +215,12 @@ See [Analysis Modules Documentation](docs/analysis_modules.md) for detailed expl
   --cli-mode MODE        CLI renderer style (plain/rich)
   --start-date DATE      Filter start date (YYYY-MM-DD)
   --end-date DATE        Filter end date (YYYY-MM-DD)
+  --period NAME          yesterday, last-week or last-month
   --dry-run              Test configuration without running
   --list-outputs         List available output modules
+  -v, --verbose          Show files read and every skipped log line
+  -q, --quiet            Only print errors
+  --version              Show the version
   -h, --help             Show help message
 ```
 
@@ -229,7 +242,7 @@ This creates:
 ### Monthly Report
 
 ```bash
-printaudit --start-date 2025-04-01 --end-date 2025-04-30
+printaudit --period last-month
 ```
 
 ### HTML Only
@@ -282,9 +295,48 @@ CI runs the same checks on every pull request (Python 3.10–3.14).
 
 ## Automation
 
+### systemd Timer (recommended)
+
+[`contrib/systemd`](contrib/systemd) has a service and a timer that send last month's report at 06:00 on the 1st. The run reads `page_log*`, so it doesn't depend on when logrotate runs, and a missed run happens at next boot.
+
+1. Keep secrets out of the config, which the service user must be able to read:
+
+   ```bash
+   sudo chmod 644 /etc/printaudit/printaudit.conf
+   # Only if email needs a password
+   sudo install -m 600 /dev/null /etc/printaudit/smtp.secret
+   sudoedit /etc/printaudit/smtp.secret
+   ```
+
+   In `printaudit.conf` set `page_log_path=/var/log/cups/page_log*`, `csv_dir`/`html_path` under `/var/lib/printaudit/`, and, with a password, `smtp_password_file=/run/credentials/printaudit.service/smtp.secret`. Then uncomment `LoadCredential=` in the service.
+
+2. Install and start:
+
+   ```bash
+   sudo cp contrib/systemd/printaudit.{service,timer} /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now printaudit.timer
+   ```
+
+3. Test once and check the logs:
+
+   ```bash
+   sudo systemctl start printaudit.service
+   journalctl -u printaudit.service
+   systemctl list-timers printaudit.timer
+   ```
+
+The service runs as a throwaway user (`DynamicUser=yes`) in the `lp` group, which reads the CUPS logs on Debian/Ubuntu (check with `ls -l /var/log/cups`). The rest of the system is read-only to it; reports land in `/var/lib/printaudit/`. Fix `ExecStart=` if `printaudit` is not in `/usr/local/bin`.
+
+### Cron
+
+```cron
+0 6 1 * * printaudit -c /etc/printaudit/printaudit.conf --period last-month -q
+```
+
 ### Logrotate Integration
 
-PrintAudit can be integrated with logrotate to automatically generate reports when CUPS logs are rotated. See [Logrotate Setup Guide](docs/logrotate_setup.md) for detailed examples including:
+PrintAudit can also run from logrotate right before CUPS logs are rotated. See [Logrotate Setup Guide](docs/logrotate_setup.md) for detailed examples including:
 
 - Weekly and monthly rotation configurations
 - Automated email reporting

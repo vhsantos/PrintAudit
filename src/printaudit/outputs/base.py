@@ -17,17 +17,21 @@ class OutputContext:
     config: Config
     attachments: list[str]
     stdout: TextIO
+    label: str
 
     def __init__(
         self,
         config: Config,
         attachments: list[str] | None = None,
         stdout: TextIO | None = None,
+        label: str = "",
     ) -> None:
         self.config = config
         self.attachments = [] if attachments is None else attachments
         # None keeps meaning "the current sys.stdout"
         self.stdout = sys.stdout if stdout is None else stdout
+        # Added to file names so each period keeps its own report
+        self.label = label
 
 
 class OutputModule(ABC):

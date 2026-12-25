@@ -1,0 +1,50 @@
+# Monthly PrintAudit report, started by printaudit.timer.
+# Install: see the "Automation" section of the README.
+[Unit]
+Description=PrintAudit CUPS usage report
+Documentation=https://github.com/vhsantos/PrintAudit
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust to where printaudit is installed (check with: command -v printaudit)
+ExecStart=/usr/local/bin/printaudit -c /etc/printaudit/printaudit.conf --period last-month
+
+# Throwaway user per run; lp is the group that can read /var/log/cups/page_log*
+DynamicUser=yes
+SupplementaryGroups=lp
+# Use a fixed user instead if something else must read the reports
+#User=printaudit
+#Group=printaudit
+
+# Reports go here (/var/lib/printaudit); point csv_dir/html_path inside it
+StateDirectory=printaudit
+WorkingDirectory=/var/lib/printaudit
+UMask=0027
+
+# Hands the SMTP password over without making it readable by the service user.
+# Then set smtp_password_file=/run/credentials/printaudit.service/smtp.secret
+#LoadCredential=smtp.secret:/etc/printaudit/smtp.secret
+
+# Sandboxing: read-only system, no home dirs, no privileges
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

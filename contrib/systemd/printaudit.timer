@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the PrintAudit report monthly
+
+[Timer]
+# 06:00 on the 1st, well after the midnight log rotation
+OnCalendar=*-*-01 06:00:00
+# Run at next boot if the server was off at that time
+Persistent=true
+
+[Install]
+WantedBy=timers.target
