@@ -140,7 +140,8 @@ class CsvOutput(OutputModule):
         rows: Iterable[Sequence[object]],
     ) -> None:
         with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
+            # Quoted text stays one cell even if opened with ";" as separator
+            writer = csv.writer(handle, quoting=csv.QUOTE_NONNUMERIC)
             writer.writerow(headers)
             writer.writerows([_safe_cell(c) for c in row] for row in rows)
         self.context.attachments.append(str(path))

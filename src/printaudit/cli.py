@@ -165,6 +165,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         attachments = run_report(
             loaded, start_date=start_date, end_date=end_date, label=label
         )
+    except config.ConfigError as exc:
+        parser.error(str(exc))
     except EmailDeliveryError as exc:
         print(f"printaudit: email delivery failed: {exc}", file=sys.stderr)
         return 1

@@ -231,3 +231,22 @@ def test_missing_log_exits_non_zero(tmp_path, capsys):
     )
     assert cli.main(["-c", str(conf)]) == 1
     assert "No page_log file matches" in capsys.readouterr().err
+
+
+def test_literal_path_with_glob_chars(tmp_path):
+    folder = tmp_path / "printer[1]"
+    folder.mkdir()
+    log = folder / "page_log"
+    log.write_bytes(SAMPLE_LOG.read_bytes())
+    assert expand_log_paths(log) == [log]
+
+
+def test_truncated_gz_exits_non_zero(tmp_path, capsys):
+    data = gzip.compress(SAMPLE_LOG.read_bytes())
+    (tmp_path / "page_log.2.gz").write_bytes(data[: len(data) // 2])
+    conf = _write_conf(
+        tmp_path,
+        f"[core]\npage_log_path={tmp_path / 'page_log*'}\noutputs=cli\n",
+    )
+    assert cli.main(["-c", str(conf), "-q"]) == 1
+    assert "page_log.2.gz" in capsys.readouterr().err

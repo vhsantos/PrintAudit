@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import stat
 from collections.abc import Callable, Iterable
@@ -47,6 +48,14 @@ def _split_csv(raw: str) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _rate(value: str) -> float:
+    number = float(value)
+    # float() takes "nan", "inf" and "1e999", which would poison every total
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(value)
+    return number
+
+
 @dataclass
 class EmailSettings:
     enabled: bool = False
@@ -54,6 +63,7 @@ class EmailSettings:
     smtp_port: int = 25
     smtp_user: str = ""
     smtp_password: str = ""
+    smtp_password_file: str = ""
     use_tls: bool = False
     use_ssl: bool = False
     recipients: list[str] = field(default_factory=list)
@@ -98,7 +108,7 @@ CORE_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "core.csv_dir": ("csv_dir", Path),
     "core.html_path": ("html_path", Path),
     "core.html_use_chartjs": ("html_use_chartjs", _bool),
-    "costs.default": ("cost_default", float),
+    "costs.default": ("cost_default", _rate),
     "costs.currency_symbol": ("currency_symbol", str),
     "costs.currency_code": ("currency_code", str),
 }
@@ -109,6 +119,7 @@ EMAIL_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "email.smtp_port": ("smtp_port", int),
     "email.smtp_user": ("smtp_user", str),
     "email.smtp_password": ("smtp_password", str),
+    "email.smtp_password_file": ("smtp_password_file", str),
     "email.use_tls": ("use_tls", _bool),
     "email.use_ssl": ("use_ssl", _bool),
     "email.recipients": ("recipients", _split_csv),
@@ -119,8 +130,7 @@ EMAIL_KEYS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "email.from": ("from_address", str),
 }
 
-# smtp_password_file is read by _resolve_smtp_password, not mapped
-KNOWN_KEYS = {*CORE_KEYS, *EMAIL_KEYS, "email.smtp_password_file"}
+KNOWN_KEYS = {*CORE_KEYS, *EMAIL_KEYS}
 KNOWN_PREFIXES = ("costs.printer.", "costs.label.", "cost_rules.")
 
 
@@ -160,7 +170,9 @@ def parse_config(path: Path | None = None) -> Config:
     _parse_cost_rates(config, raw)
     _parse_cost_rules(config, raw)
     _load_email_settings(config.email, raw)
-    _resolve_smtp_password(config.email, raw, conf_path)
+    # The inline secret sits in the file even when something overrides it
+    if config.email.smtp_password:
+        _warn_if_world_readable(conf_path, "smtp_password")
     _validate(config)
 
     return config
@@ -202,17 +214,15 @@ def _validate(config: Config) -> None:
         )
 
 
-def _resolve_smtp_password(
-    email: EmailSettings, raw: dict[str, str], conf_path: Path
-) -> None:
-    """Prefer the env var or a password file over a plain-text value."""
+def resolve_smtp_password(email: EmailSettings) -> None:
+    """Prefer the env var or a password file over a plain-text value.
 
-    # The inline secret sits in the file even when something overrides it
-    if raw.get("email.smtp_password"):
-        _warn_if_world_readable(conf_path, "smtp_password")
+    Called only when an email will be sent, so a secret that only the
+    service can read (e.g. a systemd credential) doesn't block other runs.
+    """
 
     env_password = os.getenv(SMTP_PASSWORD_ENV)
-    password_file = raw.get("email.smtp_password_file")
+    password_file = email.smtp_password_file
     if env_password:
         email.smtp_password = env_password
     elif password_file:
@@ -310,11 +320,11 @@ def _parse_cost_rates(config: Config, raw: dict[str, str]) -> None:
         if key.startswith("costs.printer."):
             printer = key.replace("costs.printer.", "").lower()
             if printer:
-                config.cost_printer_rates[printer] = _cast(key, value, float)
+                config.cost_printer_rates[printer] = _cast(key, value, _rate)
         elif key.startswith("costs.label."):
             label = key.replace("costs.label.", "").lower()
             if label:
-                config.cost_label_rates[label] = _cast(key, value, float)
+                config.cost_label_rates[label] = _cast(key, value, _rate)
 
 
 def _parse_cost_rules(config: Config, raw: dict[str, str]) -> None:

@@ -52,10 +52,10 @@ PrintAudit searches for configuration files in this order:
 1. Copy the sample configuration:
 
    ```bash
-   sudo cp printaudit.conf.sample /etc/printaudit.conf
+   sudo install -D -m 644 printaudit.conf.sample /etc/printaudit/printaudit.conf
    ```
 
-2. Edit `/etc/printaudit.conf` and adjust:
+2. Edit `/etc/printaudit/printaudit.conf` and adjust:
    - `page_log_path`: Path to your CUPS page_log file, or a glob such as `page_log*` to include rotated (and `.gz`) logs
    - `work_start` / `work_end`: Business hours, end exclusive (7-22 = 07:00 until 22:00)
    - `outputs`: Comma-separated list of output modules
@@ -299,7 +299,7 @@ CI runs the same checks on every pull request (Python 3.10–3.14).
 
 [`contrib/systemd`](contrib/systemd) has a service and a timer that send last month's report at 06:00 on the 1st. The run reads `page_log*`, so it doesn't depend on when logrotate runs, and a missed run happens at next boot.
 
-1. Keep secrets out of the config, which the service user must be able to read:
+1. Install the config at `/etc/printaudit/printaudit.conf` (see [Basic Setup](#basic-setup)) and keep secrets out of it, since the service user must be able to read it:
 
    ```bash
    sudo chmod 644 /etc/printaudit/printaudit.conf

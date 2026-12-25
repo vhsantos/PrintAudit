@@ -17,6 +17,17 @@ class EmailDeliveryError(RuntimeError):
     """Raised when sending email reports fails."""
 
 
+def check_login_allowed(settings: EmailSettings) -> None:
+    host = settings.smtp_host or "localhost"
+    wants_login = bool(settings.smtp_user or settings.smtp_password)
+    encrypted = settings.use_ssl or settings.use_tls
+    if wants_login and not encrypted and host not in LOCAL_HOSTS:
+        raise EmailDeliveryError(
+            f"Refusing to send SMTP credentials to {host} without "
+            "encryption; set use_tls=true or use_ssl=true."
+        )
+
+
 class EmailClient:
     """Thin SMTP wrapper using :class:`EmailSettings`."""
 
@@ -62,14 +73,9 @@ class EmailClient:
 
     def _send(self, message: EmailMessage) -> None:
         settings = self.settings
+        check_login_allowed(settings)
         host = settings.smtp_host or "localhost"
         wants_login = bool(settings.smtp_user or settings.smtp_password)
-        encrypted = settings.use_ssl or settings.use_tls
-        if wants_login and not encrypted and host not in LOCAL_HOSTS:
-            raise EmailDeliveryError(
-                f"Refusing to send SMTP credentials to {host} without "
-                "encryption; set use_tls=true or use_ssl=true."
-            )
 
         # Verifies the server certificate and hostname
         context = ssl.create_default_context()

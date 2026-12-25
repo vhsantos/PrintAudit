@@ -6,7 +6,8 @@ from collections.abc import Iterable
 from datetime import date
 
 from .analysis import UsageAggregator
-from .config import Config
+from .config import Config, resolve_smtp_password
+from .emailer import check_login_allowed
 from .outputs import OutputContext, get_output_module
 from .parser import expand_log_paths, parse_page_logs
 
@@ -23,9 +24,13 @@ def run_report(
     """
 
     # Resolve every module first so a typo fails before anything is written
-    modules = [
-        get_output_module(name) for name in _ordered_outputs(config.outputs)
-    ]
+    names = _ordered_outputs(config.outputs)
+    modules = [get_output_module(name) for name in names]
+
+    # Same for email settings: fail before CSV/HTML files are written
+    if "email" in names and config.email.enabled:
+        resolve_smtp_password(config.email)
+        check_login_allowed(config.email)
 
     aggregator = UsageAggregator(
         cost_rules=config.cost_inference_rules,

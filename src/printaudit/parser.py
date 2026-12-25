@@ -49,6 +49,9 @@ class LogEntry:
 def expand_log_paths(pattern: str | Path) -> list[Path]:
     """Return the files a page_log path or glob (e.g. page_log*) names."""
 
+    # An existing file wins, so a literal path with [ or * still works
+    if Path(pattern).is_file():
+        return [Path(pattern)]
     matches = sorted(Path(p) for p in glob.glob(str(pattern)))
     files = [path for path in matches if path.is_file()]
     if not files:
@@ -72,18 +75,22 @@ def parse_page_log(path: Path) -> Iterator[LogEntry]:
         handle = gzip.open(path, "rt", encoding="utf-8", errors="replace")
     else:
         handle = path.open("r", encoding="utf-8", errors="replace")
-    with handle:
-        for line_number, line in enumerate(handle, start=1):
-            line = line.rstrip("\n")
-            if not line:
-                continue
-            try:
-                entry = parse_line(line)
-            except ValueError as exc:
-                skipped += 1
-                LOGGER.debug("%s:%d skipped: %s", path, line_number, exc)
-                continue
-            yield entry
+    try:
+        with handle:
+            for line_number, line in enumerate(handle, start=1):
+                line = line.rstrip("\n")
+                if not line:
+                    continue
+                try:
+                    entry = parse_line(line)
+                except ValueError as exc:
+                    skipped += 1
+                    LOGGER.debug("%s:%d skipped: %s", path, line_number, exc)
+                    continue
+                yield entry
+    except (EOFError, gzip.BadGzipFile) as exc:
+        # A damaged archive: report it with its name instead of a traceback
+        raise OSError(f"{path}: {exc}") from exc
     if skipped:
         LOGGER.warning(
             "%s: skipped %d unreadable line(s); use -v to list them",
