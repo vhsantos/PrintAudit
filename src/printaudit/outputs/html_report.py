@@ -182,8 +182,9 @@ class HtmlOutput(OutputModule):
           text = text.slice(0, -1) + "…";
         }}
         const textWidth = ctx.measureText(text).width;
-        const textX = Math.min(
-          x + (barWidth - gutter - textWidth) / 2, cssWidth - textWidth);
+        // Keep wide labels inside the canvas on both edges
+        const textX = Math.max(0, Math.min(
+          x + (barWidth - gutter - textWidth) / 2, cssWidth - textWidth));
         const textY = cssHeight - 15;
         ctx.fillStyle = textColor;
         ctx.fillText(text, textX, textY);
