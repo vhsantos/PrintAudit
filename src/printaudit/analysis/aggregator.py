@@ -155,6 +155,18 @@ class UsageAggregator:
         self.media_pages: Counter[str] = Counter()
         self.duplex_pages: Counter[str] = Counter()
         self.cost_rules = cost_rules or {}
+        # Split once here; ingest() runs for every log line
+        self._rule_tokens = [
+            (label, tokens)
+            for label, raw_tokens in self.cost_rules.items()
+            if (
+                tokens := [
+                    token.strip().lower()
+                    for token in re_splitter(raw_tokens)
+                    if token.strip()
+                ]
+            )
+        ]
         self.work_start = work_start
         self.work_end = work_end
         self.cost_default = cost_default
@@ -374,7 +386,7 @@ class UsageAggregator:
         ]
 
     def _infer_billing(self, entry: parser.LogEntry) -> str | None:
-        if not self.cost_rules:
+        if not self._rule_tokens:
             return None
         haystack = " ".join(
             filter(
@@ -387,14 +399,7 @@ class UsageAggregator:
                 ],
             )
         ).lower()
-        for label, raw_tokens in self.cost_rules.items():
-            tokens = [
-                token.strip().lower()
-                for token in re_splitter(raw_tokens)
-                if token.strip()
-            ]
-            if not tokens:
-                continue
+        for label, tokens in self._rule_tokens:
             if any(token in haystack for token in tokens):
                 return label
         return None

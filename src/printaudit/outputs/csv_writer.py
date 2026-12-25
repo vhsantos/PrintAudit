@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import csv
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from ..analysis import AnalysisReport
+from ..periods import dated_name
 from .base import OutputModule, register_output
 
 
@@ -129,7 +131,8 @@ class CsvOutput(OutputModule):
         ]
 
         for name, headers, rows in writers:
-            self._write_csv(target / f"{name}.csv", headers, rows)
+            path = dated_name(target / f"{name}.csv", self.context.label)
+            self._write_csv(path, headers, rows)
 
     def _write_csv(
         self,
@@ -138,7 +141,8 @@ class CsvOutput(OutputModule):
         rows: Iterable[Sequence[object]],
     ) -> None:
         with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
+            # Quoting keeps text with separators in one cell for comma imports
+            writer = csv.writer(handle, quoting=csv.QUOTE_NONNUMERIC)
             writer.writerow(headers)
             writer.writerows([_safe_cell(c) for c in row] for row in rows)
         self.context.attachments.append(str(path))
@@ -148,7 +152,14 @@ class CsvOutput(OutputModule):
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
+# ";" or tab imports split cells, so check after separators and quotes too
+INNER_FORMULA = re.compile(r"([,;\t]['\"]*)([=+\-@])")
+
+
 def _safe_cell(value: object) -> object:
-    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+    if not isinstance(value, str):
+        return value
+    value = INNER_FORMULA.sub(r"\1'\2", value)
+    if value.startswith(FORMULA_PREFIXES):
         return "'" + value
     return value

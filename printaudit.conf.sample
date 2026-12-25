@@ -1,15 +1,16 @@
 # Example PrintAudit configuration (install to /etc/printaudit/printaudit.conf)
 
 [core]
-page_log_path=/var/log/cups/page_log
+# A glob also reads rotated logs (page_log.1, page_log.2.gz, ...)
+page_log_path=/var/log/cups/page_log*
 work_start=7
 work_end=22
 enabled_sections=queue,queue_user,user,temporal,job,cost,media
 outputs=cli,csv,html,email
 cli_mode=rich
 cli_max_rows=15
-csv_dir=/var/spool/printaudit/reports
-html_path=/var/spool/printaudit/reports/printaudit.html
+csv_dir=/var/lib/printaudit/reports
+html_path=/var/lib/printaudit/reports/printaudit.html
 html_use_chartjs=false
 
 [email]

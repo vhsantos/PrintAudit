@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import glob
+import gzip
 import logging
 import re
-from collections.abc import Iterator
+import zlib
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import TextIO
 
 LOGGER = logging.getLogger(__name__)
 DATE_FORMAT = "%d/%b/%Y:%H:%M:%S %z"
@@ -43,20 +47,57 @@ class LogEntry:
     raw: str
 
 
+def expand_log_paths(pattern: str | Path) -> list[Path]:
+    """Return the files a page_log path or glob (e.g. page_log*) names."""
+
+    # An existing file wins, so a literal path with [ or * still works
+    if Path(pattern).is_file():
+        return [Path(pattern)]
+    matches = sorted(Path(p) for p in glob.glob(str(pattern)))
+    files = [path for path in matches if path.is_file()]
+    if not files:
+        raise FileNotFoundError(f"No page_log file matches {pattern}")
+    return files
+
+
+def parse_page_logs(paths: Iterable[Path]) -> Iterator[LogEntry]:
+    for path in paths:
+        yield from parse_page_log(path)
+
+
 def parse_page_log(path: Path) -> Iterator[LogEntry]:
     """Yield normalized :class:`LogEntry` rows from a page_log file."""
 
-    with path.open("r", encoding="utf-8", errors="ignore") as handle:
-        for line_number, line in enumerate(handle, start=1):
-            line = line.rstrip("\n")
-            if not line:
-                continue
-            try:
-                entry = parse_line(line)
-            except ValueError as exc:
-                LOGGER.warning("Skipping line %d: %s", line_number, exc)
-                continue
-            yield entry
+    LOGGER.info("Reading %s", path)
+    skipped = 0
+    handle: TextIO
+    # Replace bad bytes so a mangled job name still counts the job
+    if path.suffix == ".gz":
+        handle = gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    else:
+        handle = path.open("r", encoding="utf-8", errors="replace")
+    try:
+        with handle:
+            for line_number, line in enumerate(handle, start=1):
+                line = line.rstrip("\n")
+                if not line:
+                    continue
+                try:
+                    entry = parse_line(line)
+                except ValueError as exc:
+                    skipped += 1
+                    LOGGER.debug("%s:%d skipped: %s", path, line_number, exc)
+                    continue
+                yield entry
+    except (EOFError, gzip.BadGzipFile, zlib.error) as exc:
+        # A damaged archive: report it with its name instead of a traceback
+        raise OSError(f"{path}: {exc}") from exc
+    if skipped:
+        LOGGER.warning(
+            "%s: skipped %d unreadable line(s); use -v to list them",
+            path,
+            skipped,
+        )
 
 
 def parse_line(line: str) -> LogEntry:

@@ -9,6 +9,7 @@ from typing import Any
 
 from ..analysis import AnalysisReport
 from ..formatting import format_currency, format_date
+from ..periods import dated_name
 from .base import OutputModule, register_output
 
 # Pinned so the CDN can't swap the script; bump both together
@@ -23,7 +24,9 @@ CHARTJS_SRI = (
 @register_output("html")
 class HtmlOutput(OutputModule):
     def render(self, report: AnalysisReport) -> None:
-        path = Path(self.context.config.html_path)
+        path = dated_name(
+            Path(self.context.config.html_path), self.context.label
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
 
         template = self._build_template(report)

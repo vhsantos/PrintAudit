@@ -8,13 +8,24 @@ from collections.abc import Sequence
 from email.message import EmailMessage
 from pathlib import Path
 
-from .config import EmailSettings
+from .config import EmailSettings, resolve_smtp_password
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class EmailDeliveryError(RuntimeError):
     """Raised when sending email reports fails."""
+
+
+def check_login_allowed(settings: EmailSettings) -> None:
+    host = settings.smtp_host or "localhost"
+    wants_login = bool(settings.smtp_user or settings.smtp_password)
+    encrypted = settings.use_ssl or settings.use_tls
+    if wants_login and not encrypted and host not in LOCAL_HOSTS:
+        raise EmailDeliveryError(
+            f"Refusing to send SMTP credentials to {host} without "
+            "encryption; set use_tls=true or use_ssl=true."
+        )
 
 
 class EmailClient:
@@ -37,6 +48,8 @@ class EmailClient:
             raise EmailDeliveryError(
                 "Email enabled but no recipients configured."
             )
+        # Also covers callers that skip run_report and its early check
+        resolve_smtp_password(self.settings)
 
         message = EmailMessage()
         message["Subject"] = subject
@@ -62,14 +75,9 @@ class EmailClient:
 
     def _send(self, message: EmailMessage) -> None:
         settings = self.settings
+        check_login_allowed(settings)
         host = settings.smtp_host or "localhost"
         wants_login = bool(settings.smtp_user or settings.smtp_password)
-        encrypted = settings.use_ssl or settings.use_tls
-        if wants_login and not encrypted and host not in LOCAL_HOSTS:
-            raise EmailDeliveryError(
-                f"Refusing to send SMTP credentials to {host} without "
-                "encryption; set use_tls=true or use_ssl=true."
-            )
 
         # Verifies the server certificate and hostname
         context = ssl.create_default_context()
