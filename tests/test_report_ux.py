@@ -222,7 +222,7 @@ def test_csv_attachment_keeps_non_ascii(tmp_path, monkeypatch):
 
 def test_html_email_includes_every_enabled_section(tmp_path, monkeypatch):
     html = _send(tmp_path, monkeypatch).get_body(("html",)).get_content()
-    for title in ("Queue / user", "Daily", "Job sizes", "Copies", "Costs"):
+    for title in ("Queue / user", "Hourly", "Daily", "Job sizes", "Costs"):
         assert f"<h3>{title}</h3>" in html
 
 
@@ -248,3 +248,21 @@ def test_sort_script_uses_keyboard_buttons():
 
     assert "createElement('button')" in SORT_SCRIPT
     assert "dataset.type === 'number'" in SORT_SCRIPT
+
+
+def test_text_body_keeps_notes_without_cli_report(tmp_path, monkeypatch):
+    message = _send(tmp_path, monkeypatch, report_in_body=False)
+    text = message.get_body(("plain",)).get_content()
+    assert "Note: Every job logged exactly 1 page" in text
+
+
+def test_html_charts_have_table_equivalents(tmp_path):
+    report = _raw_queue_report()
+    context = OutputContext(
+        config=Config(html_path=str(tmp_path / "r.html")), attachments=[]
+    )
+    HtmlOutput(context).render(report)
+    page = (tmp_path / "r.html").read_text()
+    assert '<canvas id="dailyChart" aria-hidden="true">' in page
+    assert "<summary>Daily table</summary>" in page
+    assert '<th data-type="text">Work hours</th>' in page

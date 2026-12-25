@@ -40,6 +40,9 @@ class EmailOutput(OutputModule):
             cli_output = self._render_cli_output(report).strip()
             if cli_output:
                 body = f"{body}\n{cli_output}\n"
+        else:
+            # The CLI report already prints these notes
+            body += "".join(f"Note: {w}\n" for w in report.warnings)
         html_body = (
             self._render_html_body(report) if settings.html_body else None
         )
@@ -112,6 +115,8 @@ class EmailOutput(OutputModule):
                     )
                 )
             if "temporal" in sections:
+                parts.append("<h3>Hourly</h3>")
+                parts.append(HtmlOutput.hourly_table(report))
                 parts.append("<h3>Daily</h3>")
                 parts.append(
                     table(

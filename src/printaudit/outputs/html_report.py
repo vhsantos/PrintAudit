@@ -154,30 +154,25 @@ class HtmlOutput(OutputModule):
       const baseFontSize = Math.max(8, Math.min(12, barWidth * 0.4));
       ctx.font = baseFontSize + 'px sans-serif';
 
-      let labelStep = 1;
-      if (barWidth < 25) {{
-        labelStep = 2;  // show every 2nd label on narrow layouts
-      }}
-      if (barWidth < 12) {{
-        labelStep = 3;  // show every 3rd label on very narrow layouts
-      }}
+      // Gutter and label spacing scale so long histories stay readable
+      const gutter = Math.min(8, barWidth * 0.2);
+      const labelStep = Math.max(1, Math.ceil(36 / barWidth));
 
       labels.forEach((label, index) => {{
         const value = values[index];
         const barHeight = (value / maxVal) * (cssHeight - 28);
-        const x = index * barWidth + 4;
+        const x = index * barWidth + gutter / 2;
         const y = cssHeight - barHeight - 20;
 
         ctx.fillStyle = barColor;
-        ctx.fillRect(x, y, barWidth - 8, barHeight);
+        ctx.fillRect(x, y, barWidth - gutter, barHeight);
 
-        // Optionally skip some labels to avoid overlap
         if (index % labelStep !== 0) {{
           return;
         }}
 
-        // Draw label centered under the bar (no rotation)
-        const maxLabelWidth = barWidth - 8;
+        // Label may use the room of the bars it skips
+        const maxLabelWidth = barWidth * labelStep - gutter;
         let text = label;
         while (text.length > 0 &&
                ctx.measureText(text).width > maxLabelWidth) {{
@@ -187,7 +182,8 @@ class HtmlOutput(OutputModule):
           text = text.slice(0, -1) + "…";
         }}
         const textWidth = ctx.measureText(text).width;
-        const textX = x + (barWidth - 8 - textWidth) / 2;
+        const textX = Math.min(
+          x + (barWidth - gutter - textWidth) / 2, cssWidth - textWidth);
         const textY = cssHeight - 15;
         ctx.fillStyle = textColor;
         ctx.fillText(text, textX, textY);
@@ -296,12 +292,20 @@ class HtmlOutput(OutputModule):
     <h2>Temporal Analysis</h2>
     <h3>By hour</h3>
     <div class="chart-container">
-      <canvas id="hourlyChart"></canvas>
+      <canvas id="hourlyChart" aria-hidden="true"></canvas>
     </div>
+    <details>
+      <summary>Hourly table</summary>
+      {self.hourly_table(report)}
+    </details>
     <h3>By day</h3>
     <div class="chart-container">
-      <canvas id="dailyChart"></canvas>
+      <canvas id="dailyChart" aria-hidden="true"></canvas>
     </div>
+    <details>
+      <summary>Daily table</summary>
+      {self.table_html(["Date", "Requests", "Pages"], data["daily"], ["key", "requests", "pages"])}
+    </details>
   </section>
 
   <section>
@@ -326,6 +330,18 @@ class HtmlOutput(OutputModule):
 </body>
 </html>
 """  # noqa: E501,E231
+
+    @classmethod
+    def hourly_table(cls, report: AnalysisReport) -> str:
+        work = {True: "yes", False: "no", None: ""}
+        return cls.table_html(
+            ["Hour", "Requests", "Pages", "Work hours"],
+            [
+                {**vars(point), "work": work[point.within_hours]}
+                for point in report.hourly
+            ],
+            ["key", "requests", "pages", "work"],
+        )
 
     @staticmethod
     def table_html(
