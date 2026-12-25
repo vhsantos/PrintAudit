@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -140,7 +141,7 @@ class CsvOutput(OutputModule):
         rows: Iterable[Sequence[object]],
     ) -> None:
         with path.open("w", newline="", encoding="utf-8") as handle:
-            # Quoted text stays one cell even if opened with ";" as separator
+            # Quoting keeps text with separators in one cell for comma imports
             writer = csv.writer(handle, quoting=csv.QUOTE_NONNUMERIC)
             writer.writerow(headers)
             writer.writerows([_safe_cell(c) for c in row] for row in rows)
@@ -151,7 +152,14 @@ class CsvOutput(OutputModule):
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
+# A ";" or tab import splits a cell, so a formula can start after one too
+INNER_FORMULA = re.compile(r"([,;\t])([=+\-@])")
+
+
 def _safe_cell(value: object) -> object:
-    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+    if not isinstance(value, str):
+        return value
+    value = INNER_FORMULA.sub(r"\1'\2", value)
+    if value.startswith(FORMULA_PREFIXES):
         return "'" + value
     return value

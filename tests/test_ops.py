@@ -250,3 +250,15 @@ def test_truncated_gz_exits_non_zero(tmp_path, capsys):
     )
     assert cli.main(["-c", str(conf), "-q"]) == 1
     assert "page_log.2.gz" in capsys.readouterr().err
+
+
+def test_corrupt_gz_payload_exits_non_zero(tmp_path, capsys):
+    data = gzip.compress(SAMPLE_LOG.read_bytes())
+    # Keep the 10-byte header, break the compressed stream
+    (tmp_path / "page_log.3.gz").write_bytes(data[:10] + b"\xff" * 40)
+    conf = _write_conf(
+        tmp_path,
+        f"[core]\npage_log_path={tmp_path / 'page_log*'}\noutputs=cli\n",
+    )
+    assert cli.main(["-c", str(conf), "-q"]) == 1
+    assert "page_log.3.gz" in capsys.readouterr().err

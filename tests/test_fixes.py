@@ -330,7 +330,7 @@ def test_email_failure_exits_non_zero(tmp_path, capsys, monkeypatch):
 # --- review follow-ups ---
 
 
-def test_csv_semicolon_import_keeps_one_cell(tmp_path):
+def test_csv_semicolon_import_has_no_formula(tmp_path):
     cfg = Config(csv_dir=tmp_path)
     aggregator = UsageAggregator()
     aggregator.ingest(
@@ -340,10 +340,12 @@ def test_csv_semicolon_import_keeps_one_cell(tmp_path):
         )
     )
     CsvOutput(OutputContext(config=cfg)).render(aggregator.build_report())
-    with (tmp_path / "users.csv").open() as handle:
-        rows = list(csv.reader(handle, delimiter=";"))
-    assert any(row[0].startswith("safe;=1+1;end") for row in rows)
-    assert not any(cell.startswith("=") for row in rows for cell in row)
+    # users.csv has the name first, queue_user.csv in a later column
+    for name in ("users.csv", "queue_user.csv"):
+        with (tmp_path / name).open() as handle:
+            rows = list(csv.reader(handle, delimiter=";"))
+        cells = [cell for row in rows for cell in row]
+        assert not any(cell.startswith("=") for cell in cells)
 
 
 def test_unreadable_password_file_only_matters_for_email(tmp_path):

@@ -6,6 +6,7 @@ import glob
 import gzip
 import logging
 import re
+import zlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -88,7 +89,7 @@ def parse_page_log(path: Path) -> Iterator[LogEntry]:
                     LOGGER.debug("%s:%d skipped: %s", path, line_number, exc)
                     continue
                 yield entry
-    except (EOFError, gzip.BadGzipFile) as exc:
+    except (EOFError, gzip.BadGzipFile, zlib.error) as exc:
         # A damaged archive: report it with its name instead of a traceback
         raise OSError(f"{path}: {exc}") from exc
     if skipped:
